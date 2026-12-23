@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nhân viên hỗ trợ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Đăng nhập -->
+  <div id="loginView" class="card">
+    <h1>👩‍💼 Nhân viên hỗ trợ</h1>
+    <p class="sub">Đăng nhập để nhận khách.</p>
+    <form id="loginForm">
+      <label for="user">Tên đăng nhập</label>
+      <input id="user" autocomplete="username" required>
+      <label for="pass">Mật khẩu</label>
+      <input id="pass" type="password" autocomplete="current-password" required>
+      <button type="submit" id="loginBtn">Đăng nhập</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+  </div>
+
+  <!-- Bàn làm việc -->
+  <div id="deskView" class="agent-layout hidden">
+    <aside class="sidebar">
+      <div class="me">
+        <span class="dot on" id="meDot"></span>
+        <b id="meName"></b>
+        <button class="secondary" id="logoutBtn">Đăng xuất</button>
+      </div>
+      <div style="padding:6px 16px"><span class="conn" id="conn">Đã kết nối</span></div>
+      <h3 id="mySessionsTitle">Phiên của tôi</h3>
+      <ul class="list sessions" id="sessionList"></ul>
+      <div class="empty" id="noSessions">Chưa có khách. Hệ thống sẽ tự phân khách cho bạn.</div>
+      <h3 id="queueTitle">Hàng đợi</h3>
+      <ul class="list" id="queueList"></ul>
+      <div class="empty" id="noQueue">Không có khách đang chờ.</div>
+      <h3>Nhân viên</h3>
+      <ul class="list" id="agentList"></ul>
+    </aside>
+
+    <main class="main">
+      <div class="placeholder" id="placeholder">Chọn một phiên bên trái để chat.</div>
+      <div class="chat hidden" id="chatPane">
+        <div class="chat-head">
+          <div class="title">
+            <b id="chatTitle"></b>
+            <small id="chatSub"></small>
+          </div>
+          <div class="transfer" id="transferBox">
+            <select id="transferTo"></select>
+            <button class="secondary" id="transferBtn">Chuyển</button>
+          </div>
+          <button class="danger" id="endBtn">Kết thúc</button>
+          <button class="secondary hidden" id="closeBtn">Đóng</button>
+        </div>
+        <div class="banner hidden" id="banner"></div>
+        <div class="messages" id="messages"></div>
+        <div class="typing" id="typing"></div>
+        <form class="composer" id="composer">
+          <textarea id="input" maxlength="2000" placeholder="Nhập tin nhắn… (Enter để gửi)"></textarea>
+          <button type="submit">Gửi</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script src="common.js"></script>
+  <script src="agent.js"></script>
+</body>
+</html>
