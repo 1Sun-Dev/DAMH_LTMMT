@@ -1,0 +1,27 @@
+@import '@fontsource/be-vietnam-pro/400.css';
+@import '@fontsource/be-vietnam-pro/600.css';
+@import '@fontsource/be-vietnam-pro/700.css';
+@import '@fontsource/be-vietnam-pro/800.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 5 màu gốc, nơi duy nhất khai báo mã màu (viết dạng R G B) */
+:root {
+  --c-primary: 0 194 160;  /* ngọc: nút chính, mục đang chọn, bong bóng của mình */
+  --c-neutral: 29 29 31;   /* mực */
+  --c-success: 6 118 71;
+  --c-warning: 181 71 8;
+  --c-danger: 180 35 24;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-surface font-sans text-fg antialiased; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-primary-deep; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

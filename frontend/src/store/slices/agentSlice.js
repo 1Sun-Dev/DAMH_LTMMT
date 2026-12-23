@@ -1,0 +1,122 @@
+import { createSlice } from '@reduxjs/toolkit';
+
+export const initialState = {
+  view: 'loading', // loading | login | desk
+  connected: false,
+  me: null, // {username, name, role: agent | manager, department}
+  departments: [], // [{id, name}]
+  maxSessions: 3,
+  sessions: [], // [{id, customerName, issue, customerOnline, messages, unread, closed, note, typing}]
+  current: null, // id phiên đang mở
+  drafts: {}, // chữ đang gõ dở, riêng cho từng phiên -> không gửi nhầm khách
+  outbox: [], // [{sid, cid, text}]
+  queue: [],
+  agents: [],
+  notes: [], // lời nhắn chưa xử lý
+  activeChats: [], // quản lý: mọi cuộc chat đang diễn ra [{sessionId, name, issue, department, agent, agentName, agentOnline}]
+  watched: null, // quản lý: cuộc chat đang mở xem, có đủ tin nhắn
+  createdAgent: '', // nhân viên quản lý vừa thêm xong
+  loginReason: '', // vì sao phải đăng nhập lại, trang /login hiện câu này
+  notice: '',
+};
+
+const toSession = (data, note = null) => ({ ...data, note, unread: 0, closed: null, typing: false });
+
+/** Số tin khách đã nhắn mà chưa ai trả lời, kể cả lúc còn đứng chờ. */
+function countUnanswered(messages) {
+  const chat = messages.filter((message) => message.from !== 'system');
+  return chat.length - 1 - chat.findLastIndex((message) => message.from === 'agent');
+}
+
+const findSession = (state, sid) => state.sessions.find((session) => session.id === sid);
+
+/** Trạng thái màn nhân viên. Chỉ đổi dữ liệu, không gửi mạng; token không nằm ở đây. */
+const agentSlice = createSlice({
+  name: 'agent',
+  initialState,
+  reducers: {
+    connected(state) {
+      state.connected = true;
+    },
+    disconnected(state) {
+      state.connected = false;
+    },
+    loginShown(state, { payload = '' }) {
+      return { ...initialState, connected: state.connected, outbox: state.outbox, view: 'login', loginReason: payload };
+    },
+    loggedIn(state, { payload }) {
+      // Đồng bộ mọi phiên đang mở theo server; phiên đã đóng thì giữ để nhân viên còn xem lại
+      const open = payload.sessions.map((session) => toSession(session));
+      const openIds = new Set(open.map((session) => session.id));
+      const received = new Set(open.flatMap((session) => session.messages.map((message) => message.cid)));
+      const closed = state.sessions.filter((session) => session.closed && !openIds.has(session.id));
+      Object.assign(state, { view: 'desk', me: payload.me, departments: payload.departments ?? [], maxSessions: payload.maxSessions });
+      state.sessions = [...open, ...closed];
+      state.outbox = state.outbox.filter((item) => openIds.has(item.sid) && !received.has(item.cid));
+      if (!findSession(state, state.current)) state.current = (payload.autoOpen && open[0]?.id) || null;
+    },
+    sessionStarted(state, { payload }) {
+      const session = toSession(payload.session, payload.note);
+      if (!state.current && payload.autoOpen) state.current = session.id;
+      if (state.current !== session.id) session.unread = countUnanswered(session.messages);
+      state.sessions = [session, ...state.sessions.filter((item) => item.id !== session.id)];
+    },
+    sessionChanged(state, { payload }) {
+      const session = findSession(state, payload.sid);
+      if (session) Object.assign(session, payload.changes);
+    },
+    messageReceived(state, { payload: { sid, message } }) {
+      const session = state.watched?.id === sid ? state.watched : findSession(state, sid);
+      if (!session || session.messages.some((item) => item.id === message.id)) return; // đã có -> bỏ, chống trùng
+      session.messages.push(message);
+      if (message.from === 'customer') {
+        session.typing = false;
+        if (state.current !== sid) session.unread += 1;
+      }
+      if (message.cid) state.outbox = state.outbox.filter((item) => item.cid !== message.cid);
+    },
+    messageQueued(state, { payload }) {
+      state.outbox.push(payload);
+      state.drafts[payload.sid] = '';
+    },
+    draftChanged(state, { payload }) {
+      state.drafts[payload.sid] = payload.text;
+    },
+    sessionSelected(state, { payload }) {
+      state.current = payload;
+      const session = findSession(state, payload);
+      if (session) session.unread = 0;
+    },
+    sessionClosed(state, { payload }) {
+      state.sessions = state.sessions.filter((session) => session.id !== payload);
+      state.outbox = state.outbox.filter((item) => item.sid !== payload);
+      state.current = null;
+    },
+    queueLoaded(state, { payload }) {
+      state.queue = payload;
+    },
+    agentsLoaded(state, { payload }) {
+      state.agents = payload;
+    },
+    notesLoaded(state, { payload }) {
+      state.notes = payload;
+    },
+    activeChatsLoaded(state, { payload }) {
+      state.activeChats = payload;
+    },
+    /** payload = null là thôi xem. */
+    chatWatched(state, { payload }) {
+      state.watched = payload;
+    },
+    agentCreated(state, { payload }) {
+      state.createdAgent = payload;
+    },
+    noticeChanged(state, { payload }) {
+      state.notice = payload;
+    },
+  },
+});
+
+export const agentActions = agentSlice.actions;
+export const selectAgent = (state) => state.agent;
+export default agentSlice.reducer;

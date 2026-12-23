@@ -1,0 +1,37 @@
+import { ArrowRightStartOnRectangleIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline';
+
+import Avatar from '~/components/common/avatar';
+import CountBadge from '~/components/common/countBadge';
+import { cn } from '~/utils/cn';
+
+function RailButton({ label, Icon, className, children, ...props }) {
+  return (
+    <button type="button" aria-label={label} title={label} className={cn('relative grid size-12 place-items-center rounded-input', className)} {...props}>
+      <Icon className="size-6" aria-hidden="true" />
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Thanh hẹp bên trái: mình là ai, chuyển mục, tạm nghỉ, đăng xuất. tabs = [{id, label, Icon, badge, badgeLabel}]
+ * Quản lý không nhận khách nên không truyền onPause, nút tạm nghỉ không hiện.
+ */
+export default function NavRail({ me, connected, tabs, tab, onTab, paused, onPause, onLogout, className }) {
+  return (
+    <nav aria-label="Điều hướng" className={cn('flex w-rail shrink-0 flex-col items-center gap-2 border-r border-line bg-canvas py-3', className)}>
+      <span title={me.name} className="mb-3"><Avatar name={me.name} online={connected} /></span>
+      {tabs.map(({ id, label, Icon, badge, badgeLabel }) => (
+        <RailButton key={id} label={label} Icon={Icon} aria-pressed={tab === id} onClick={() => onTab(id)} className={tab === id ? 'bg-primary' : 'hover:bg-track'}>
+          <CountBadge count={badge} label={badgeLabel} className="absolute -right-1 -top-1" />
+        </RailButton>
+      ))}
+      <div className="mt-auto flex flex-col gap-2">
+        {onPause && (
+          <RailButton label={paused ? 'Nhận khách lại' : 'Tạm nghỉ'} Icon={paused ? PlayIcon : PauseIcon} onClick={() => onPause(!paused)} className={paused ? 'bg-warning-soft text-warning' : 'hover:bg-track'} />
+        )}
+        <RailButton label="Đăng xuất" Icon={ArrowRightStartOnRectangleIcon} onClick={onLogout} className="hover:bg-track" />
+      </div>
+    </nav>
+  );
+}

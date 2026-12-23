@@ -1,0 +1,1 @@
+export { getAuthError } from './getAuthError';
