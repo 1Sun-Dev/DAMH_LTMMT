@@ -97,9 +97,9 @@ báo "Mất kết nối – đang thử lại…", sau đó tự vào lại phi�
  │ index.html / agent.html  │ ─── HTTP GET ──▶│ luồng "accept": ServerSocket.accept()           │
  │ customer.js / agent.js   │                 │      │ mỗi kết nối -> 1 luồng trong thread pool │
  │ common.js (ChatSocket)   │                 │      ▼                                          │
- │   tự kết nối lại,        │                 │ WebServer.handle(): đọc header HTTP             │
- │   outbox + cid,          │                 │   ├─ không phải Upgrade -> serveStatic() (web/) │
- │   heartbeat ứng dụng     │ ── Upgrade ────▶│   └─ Upgrade: websocket -> handshake() 101      │
+ │   tự kết nối lại,        │                 │ net/WebServer.handle(): đọc header HTTP         │
+ │   outbox + cid,          │                 │   ├─ không phải Upgrade -> StaticFiles (web/)   │
+ │   heartbeat ứng dụng     │ ── Upgrade ────▶│   └─ Upgrade -> WebSocketHandshake, trả 101     │
  └──────────────────────────┘                 │              │                                  │
             ▲   frame WebSocket (JSON)        │              ▼                                  │
             └────────────────────────────────▶│ WebSocketConnection                             │
@@ -107,9 +107,9 @@ báo "Mất kết nối – đang thử lại…", sau đó tự vào lại phi�
                                               │   luồng GHI : hàng đợi gửi -> socket             │
                                               │              │                                  │
                                               │              ▼                                  │
-                                              │ ChatService (synchronized)                      │
-                                              │   hàng đợi khách, phân công, chuyển, quyền       │
-                                              │              │ chụp JSON                        │
+                                              │ handler/MessageRouter: xem "type" -> gọi service│
+                                              │   service/* + security/AccessControl            │
+                                              │   (chung MỘT khoá: ChatState)   │ chụp JSON     │
                                               │              ▼                                  │
                                               │ Store (luồng "luu-file") -> data/*.json, *.log   │
                                               │ luồng "heartbeat": ping 10s, ngắt nếu 30s im     │
@@ -132,8 +132,8 @@ báo "Mất kết nối – đang thử lại…", sau đó tự vào lại phi�
 `LinkedBlockingQueue` của kết nối đó, nên không bao giờ bị chặn. Nếu mạng của client chậm, chỉ luồng `ws-ghi` của
 chính client đó bị chặn ở `write()`. Hàng đợi đầy (1000 frame) nghĩa là client không đọc kịp, và server sẽ ngắt client đó.
 
-**An toàn luồng.** Mọi trạng thái dùng chung (phiên, hàng đợi, nhân viên) nằm trong `ChatService` và chỉ được truy cập
-trong `synchronized(this)`. Trong khoá chỉ làm việc nhanh: gửi tin là đẩy vào hàng đợi, còn ghi file thì giao cho luồng
+**An toàn luồng.** Mọi trạng thái dùng chung (phiên, hàng đợi, nhân viên) nằm trong `ChatState` và chỉ được truy cập
+trong `synchronized (state)`. Mọi service dùng chung đúng một khoá này, không tạo khoá riêng. Trong khoá chỉ làm việc nhanh: gửi tin là đẩy vào hàng đợi, còn ghi file thì giao cho luồng
 `luu-file`. Việc chậm duy nhất là băm PBKDF2 khi đăng nhập (khoảng 50–100 ms), nên được làm **ngoài khoá**.
 Các biến đọc từ nhiều luồng ngoài khoá (`lastSeen`, `attachment`) được khai báo `volatile`; bộ đếm dùng `AtomicLong`/`AtomicBoolean`.
 
@@ -154,6 +154,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `rate` | Khách | `stars` (1–5), `comment` | Đánh giá, chỉ sau khi phiên kết thúc, mỗi phiên một lần |
 | `transfer` | Nhân viên | `sessionId`, `to` (username) | Chuyển khách cho nhân viên khác |
 | `logout` | Nhân viên | — | Đăng xuất; khách của nhân viên được đưa lên đầu hàng đợi |
+| `leave` | Khách | — | Thoát: kết thúc phiên và thu hồi token |
 | `ping` | Cả hai | — | Heartbeat ứng dụng, server trả `pong` |
 
 ### Server → Client
@@ -175,6 +176,8 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `queue` | Mọi nhân viên | `items[]` {sessionId, name, issue, since} | Danh sách hàng đợi |
 | `agents` | Mọi nhân viên | `agents[]` {username, name, online, load} | Trạng thái nhân viên |
 | `rated` | Khách | `stars` | Đã ghi nhận đánh giá |
+| `left` | Khách | — | Đã thoát, token không còn dùng được |
+| `rate_limited` | Người gửi | `message` | Gửi quá nhanh, tin bị từ chối (client tự gửi lại) |
 | `logged_out` | Nhân viên | — | Đã đăng xuất |
 | `error` | Người gửi | `message` | Lỗi: JSON hỏng, thiếu quyền, tin quá dài... |
 | `pong` | Người gửi | — | Trả lời `ping` |
@@ -189,7 +192,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 
 ## 5. Chi tiết tầng mạng (RFC 6455)
 
-- **Bắt tay** (`WebServer.handshake`): kiểm tra `GET /ws`, `Upgrade: websocket`, `Connection: Upgrade`,
+- **Bắt tay** (`WebSocketHandshake`): kiểm tra `GET /ws`, `Upgrade: websocket`, `Connection: Upgrade`,
   `Sec-WebSocket-Version: 13` (sai thì trả 426), key base64 dài 16 byte.
   Trả `101 Switching Protocols` với `Sec-WebSocket-Accept = base64(SHA-1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))`.
 - **Giải mã frame** (`WebSocketConnection.readLoop`): FIN/RSV/opcode; độ dài 7 bit, 16 bit (126) hoặc 64 bit (127);
@@ -213,25 +216,73 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | Path traversal | Giải mã URL, `normalize()`, kiểm tra `startsWith(webRoot)` và `toRealPath()` (chặn cả symlink) |
 | Giới hạn | Tin ≤ 2000 ký tự, tên ≤ 50, vấn đề ≤ 300, JSON lồng ≤ 32 cấp, frame ≤ 64 KB |
 | Phân quyền | Server gắn danh tính vào kết nối. Lệnh của nhân viên kiểm tra role; nhân viên chỉ gửi/kết thúc/chuyển được phiên **ACTIVE do chính mình phụ trách**; khách chỉ thao tác trên phiên của mình (server bỏ qua `sessionId` khách gửi lên) |
-| Dò mật khẩu | Sai 5 lần trên một kết nối thì bị ngắt; username không tồn tại vẫn băm một lần để thời gian phản hồi như nhau |
+| Dò mật khẩu | Sai 5 lần (cùng tài khoản + IP) thì chờ 5 phút, nối lại cũng vậy; username không tồn tại vẫn băm một lần để thời gian phản hồi như nhau |
+| Token khách | Hết hạn sau 24 giờ không hoạt động; bấm Thoát thì thu hồi ngay |
+| Chống spam | 5 tin/giây, dồn tối đa 20; cố gửi tiếp thì bị ngắt |
 | Log | Không in mật khẩu, token hay nội dung tin nhắn; chỉ in loại tin, phân công, kết nối/ngắt |
 
-## 7. Giải thích từng lớp
+Chi tiết từng lỗi đã sửa nằm trong `docs/security/`, mỗi lỗi một file.
 
-| Lớp | Vai trò |
+## 7. Tổ chức source code
+
+Mỗi file một chức năng. Một tin nhắn đi theo đường:
+`net` → `handler` → `service` (hỏi quyền ở `security`) → `store`, dữ liệu trong RAM nằm ở `model`.
+
+```
+src/chat/
+  Main.java       đọc tham số dòng lệnh, khởi động
+  ChatApp.java    nối các phần lại; chứa bảng "type nào -> service nào"
+  net/            mạng: TCP, HTTP, WebSocket
+  handler/        nhận JSON, chuyển tới đúng service
+  security/       quyền, mật khẩu, token
+  service/        nghiệp vụ, mỗi chức năng một file
+  model/          dữ liệu trong RAM
+  store/          đọc/ghi file trong data/
+  util/           JSON, log, tiện ích
+```
+
+| File | Chức năng |
 |---|---|
-| `Main` | Đọc tham số dòng lệnh; tạo `Store`, `ChatService`, `WebServer`; in địa chỉ LAN; shutdown hook lưu dữ liệu |
-| `WebServer` | `ServerSocket` trên 0.0.0.0, luồng accept + thread pool; phân tích HTTP; phục vụ file tĩnh an toàn; bắt tay WebSocket; luồng heartbeat |
-| `WebSocketConnection` | Một kết nối WebSocket: luồng đọc giải mã frame (mask, 7/16/64 bit, phân mảnh, ping/pong/close, giới hạn); hàng đợi gửi + luồng ghi riêng |
-| `ChatService` | Toàn bộ nghiệp vụ: hàng đợi khách, phân công (ít phiên nhất, tối đa 3), chuyển phiên, kết thúc, đánh giá, đang gõ, online/offline, kết nối lại, requeue khi nhân viên mất kết nối > 30 s, kiểm tra quyền |
-| `Store` | Lưu `data/sessions/<id>.json` (ghi file tạm rồi đổi tên nguyên tử), `data/ratings.log`, `data/agents.json`; nạp lại khi khởi động |
-| `Json` | Bộ đọc/ghi JSON tự viết (giới hạn độ sâu, escape đúng chuẩn) |
-| `PasswordUtil` | Băm/kiểm tra mật khẩu PBKDF2, sinh token ngẫu nhiên |
-| `Log` | In log có giờ, mức, tên luồng |
+| `net/WebServer` | `ServerSocket` trên 0.0.0.0, luồng accept + thread pool, heartbeat |
+| `net/HttpRequest`, `HttpResponse` | Đọc/phân tích header HTTP; ghi phản hồi ngắn |
+| `net/StaticFiles` | Phục vụ file trong `web/`, chặn path traversal |
+| `net/WebSocketHandshake` | Bắt tay nâng cấp lên WebSocket |
+| `net/WebSocketConnection` | Một kết nối: luồng đọc giải mã frame, hàng đợi gửi + luồng ghi riêng |
+| `net/WebSocketFrame` | Opcode và đóng gói frame gửi đi |
+| `handler/MessageRouter` | Đọc JSON, xem `type`, gọi service tương ứng |
+| `security/AccessControl` | Kết nối này là ai, có được đụng vào phiên này không |
+| `security/CustomerTokens` | Hạn dùng và thu hồi token khách |
+| `security/LoginGuard` | Chống dò mật khẩu |
+| `security/RateLimiter` | Giới hạn tốc độ gửi tin |
+| `security/SecurityConfig` | Các con số bảo mật |
+| `security/PasswordUtil`, `TokenUtil` | Băm/kiểm tra mật khẩu PBKDF2; sinh token ngẫu nhiên |
+| `service/JoinService` | Khách tạo phiên, vào hàng đợi (`customer_join`) |
+| `service/LoginService` | Nhân viên đăng nhập, đăng xuất (`agent_login`, `logout`) |
+| `service/ResumeService` | Kết nối lại bằng token (`resume`) |
+| `service/MessageService` | Gửi tin, chống trùng (`msg`) |
+| `service/TypingService` | Đang gõ (`typing`) |
+| `service/TransferService` | Chuyển khách (`transfer`) |
+| `service/EndSessionService` | Kết thúc phiên (`end_session`) |
+| `service/LeaveService` | Khách bấm Thoát (`leave`) |
+| `service/RatingService` | Đánh giá (`rate`) |
+| `service/Assignment` | Hàng đợi và phân công (ít phiên nhất, tối đa 3); trả khách về đầu hàng đợi |
+| `service/AgentConnector` | Gắn kết nối vào nhân viên, dùng chung cho đăng nhập và kết nối lại |
+| `service/DisconnectService` | Kết nối bị ngắt: đánh dấu offline, báo phía bên kia |
+| `service/AgentTimeoutChecker` | Mỗi giây tìm nhân viên mất kết nối quá hạn |
+| `service/Notifier`, `Views` | Gửi sự kiện tới đúng người; dựng dữ liệu JSON cho mỗi bên |
+| `service/StateLoader` | Nạp lại dữ liệu từ đĩa khi khởi động |
+| `model/ChatState` | Dữ liệu dùng chung, đồng thời là khoá duy nhất |
+| `model/Agent`, `Session`, `SessionStatus`, `Identity` | Nhân viên, phiên chat, trạng thái phiên, danh tính của kết nối |
+| `store/Store` | Cửa vào tầng lưu trữ |
+| `store/AgentStore`, `SessionStore`, `RatingStore` | `agents.json`; `sessions/<id>.json` (ghi file tạm rồi đổi tên); `ratings.log` |
+| `store/FileWriterThread` | Luồng ghi file duy nhất, giữ đúng thứ tự |
+| `util/Json`, `Log`, `TextUtil`, `StartupBanner` | Đọc/ghi JSON; log; kiểm tra chuỗi nhập; in địa chỉ LAN |
 | `web/common.js` | `ChatSocket`: tự kết nối lại (0.5 s → 5 s), heartbeat ứng dụng; hàm vẽ tin bằng `textContent` |
 | `web/customer.js` | Màn hình khách: tham gia, vị trí hàng đợi, chat, outbox, kết thúc, chấm sao |
-| `web/agent.js` | Màn hình nhân viên: đăng nhập, danh sách phiên + số tin chưa đọc, hàng đợi, danh sách nhân viên, chuyển, kết thúc |
+| `web/agent.js` | Màn hình nhân viên: đăng nhập, danh sách phiên, hàng đợi, chuyển, kết thúc |
 | `test/chat/ChatTest` | Kiểm thử tích hợp bằng `java.net.http.WebSocket` và socket thô |
+
+**Thêm một chức năng mới:** tạo một file trong `service/`, rồi thêm một dòng `.on("type", ...)` trong `ChatApp`.
 
 ### Quy tắc phân công
 
@@ -252,7 +303,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 5. Chuyển khách từ nv1 sang nv2.
 6. Tắt Wi-Fi máy B 10 giây rồi bật lại: khách tự kết nối lại, lịch sử còn nguyên. (Hoặc `Ctrl+C` server rồi chạy lại.)
 7. Kết thúc phiên, chấm sao trên máy B, mở `data/ratings.log` trên máy A.
-8. `./test.sh`: 7 test tự động.
+8. `./test.sh`: 10 test tự động.
 
 ## 9. Hướng phát triển
 
@@ -262,4 +313,4 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 - Lưu trữ bằng cơ sở dữ liệu thay cho file JSON; tìm kiếm lịch sử, báo cáo thống kê.
 - Trang quản trị tạo/xoá tài khoản nhân viên, đổi mật khẩu.
 - Dùng NIO/`Selector` hoặc virtual thread (JDK 21) để phục vụ hàng chục nghìn kết nối.
-- Kiểm tra header `Origin`, giới hạn tần suất gửi tin.
+- Kiểm tra header `Origin`.
