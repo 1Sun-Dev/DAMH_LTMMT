@@ -1,0 +1,96 @@
+# Đọc code server thế nào
+
+Server viết bằng Java nhưng xếp thư mục giống ScholarGo. Biết Express là lần được.
+
+| Thư mục | Việc | Bên ScholarGo |
+|---|---|---|
+| `Main`, `ChatApp` | Đọc tham số, dựng server | `server.js`, `app.js` |
+| `routes/` | Lệnh nào, ai được gọi, vào hàm nào | `routes/` |
+| `middlewares/` | Kiểm tra vai trò, chống gửi quá nhanh | `middlewares/` |
+| `controllers/` | Đọc và làm sạch `req`, gọi service, trả `res` | `controllers/` |
+| `services/` | Nghiệp vụ | `services/` |
+| `models/` | Tìm, thêm, lưu dữ liệu (RAM + file JSON) | `models/` |
+| `entities/` | Một dòng dữ liệu có những cột nào | bảng trong database |
+| `jobs/` | Việc chạy mỗi giây | `jobs/` |
+| `configs/`, `constants/`, `utils/` | Con số chỉnh được, câu báo lỗi, hàm phụ | như tên |
+| `express/` | `req`, `res`, `router.on(...)` tự viết | thư viện `express` |
+| `net/` | TCP, HTTP, WebSocket tự viết | thư viện `http`, `ws` |
+
+`net/` là phần lõi của môn Lập trình mạng. Muốn hiểu chức năng thì chưa cần mở nó.
+
+## Mẹo: tìm một chức năng
+
+Mở `routes/`, tìm tên lệnh, rồi đi theo từng hàm. Ví dụ khách bấm **Gửi**:
+
+```
+Trình duyệt gửi {type: "msg", text: "xin chào"}
+  → express/Router.onText            đọc JSON, tìm route tên "msg"
+  → routes/ChatRoutes                router.on("msg", Auth::signedIn, ChatController::sendMessage)
+  → middlewares/Auth.signedIn        đã đăng nhập chưa?
+  → controllers/ChatController       lấy text, cid từ req, Input kiểm tra độ dài
+  → services/ChatService.sendMessage phiên còn mở không, chống trùng, thêm tin
+      → models/SessionModel.save     lưu xuống file
+      → services/NotifyService       gửi tin cho khách và nhân viên
+```
+
+## Luồng của từng chức năng
+
+| Người dùng làm gì | Lệnh | Controller | Service chính |
+|---|---|---|---|
+| Đăng nhập (khách, nhân viên, quản lý) | `login` | `AuthController.login` | `AuthService.login` → trả `signed_in` gồm vai trò và token |
+| Khách đăng ký | `register` | `AuthController.register` | `AuthService.register` → trả `signed_in` |
+| Khách xem cột phòng ban | `departments` | `CustomerController.departments` | `ViewService.departments` |
+| Khách chọn phòng, xem lại tin cũ | `history` | `CustomerController.history` | `HistoryService.find` → `ViewService.history` |
+| Khách gửi tin đầu tiên của phiên mới | `customer_join` | `CustomerController.join` | `CustomerService.join` → `QueueService.assignWaiting` |
+| Vào trang chat sau khi đăng nhập, mở lại trang, có mạng lại | `resume` | `AuthController.resume` | `AuthService.resume` → `ConnectionService.connectAgent` / `connectCustomer` |
+| Gửi tin | `msg` | `ChatController.sendMessage` | `ChatService.sendMessage` |
+| Chuyển khách | `transfer` | `ChatController.transfer` | `TransferService.toAgent` / `toDepartment` |
+| Nhân viên tạm nghỉ, nhận khách lại | `set_paused` | `ShiftController.setPaused` | `ShiftService.setPaused` → `QueueService.assignWaiting` |
+| Khách đổi phòng khi đang chat | không gửi lệnh đóng | — | Giao diện chỉ đổi phòng đang xem. Mỗi phòng một phiên, `SessionModel.findOpen` tìm mọi phiên đang mở |
+| Khách bấm Thoát | `leave` | `CustomerController.leave` | `CustomerService.leave` |
+| Kết thúc | `end_session` | `ChatController.end` | `SessionService.end` → `close` |
+| Khách chấm sao | `rate` | `CustomerController.rate` | `RatingService.rate` |
+| Khách để lại lời nhắn | `leave_note` | `NoteController.create` | `NoteService.create` |
+| Quản lý thêm nhân viên | `agent_create` | `ManagerController.createAgent` | `ManagerService.createAgent` |
+| Quản lý khóa nhân viên | `agent_set_disabled` | `ManagerController.setDisabled` | `ManagerService.setDisabled` |
+| Quản lý mở xem cuộc chat | `chat_watch` | `ManagerController.watchChat` | `ManagerService.watchChat` → `NotifyService.chatView` |
+| Quản lý thôi xem | `chat_unwatch` | `ManagerController.unwatchChat` | `ManagerService.unwatchChat` |
+| Quản lý giao khách | `chat_assign` | `ManagerController.assignChat` | `ManagerService.assignChat` → `TransferService.toAgentByManager` |
+
+Ba việc không ai bấm, `jobs/` tự chạy mỗi giây:
+
+- `AgentTimeoutJob`: nhân viên mất mạng quá 30 giây thì trả khách về đầu hàng đợi.
+- `CustomerTimeoutJob`: khách đang chờ mà vắng quá 3 phút thì bị loại khỏi hàng.
+- `IdleChatJob`: cuộc chat không có tin mới quá 15 phút thì tự đóng, trả chỗ cho khách khác.
+
+## Java đặt cạnh JS
+
+| JS | Java trong project này |
+|---|---|
+| `const name = 'An'` | `String name = "An";` (ghi kiểu dữ liệu ở trước) |
+| `const n = 5`, `const ok = true` | `int n = 5;`, `boolean ok = true;` |
+| `a === b` với chuỗi | `a.equals(b)` (dùng `==` với chuỗi là sai) |
+| `const list = []` | `List<String> list = new ArrayList<>();` |
+| `list.push(x)`, `list[0]`, `list.length` | `list.add(x)`, `list.get(0)`, `list.size()` |
+| `const map = {}` / `new Map()` | `Map<String, Agent> map = new HashMap<>();` |
+| `map[key] = v`, `map[key]`, `key in map` | `map.put(key, v)`, `map.get(key)`, `map.containsKey(key)` |
+| `for (const x of list)` | `for (String x : list)` |
+| `throw new AppError(...)` | giống hệt |
+| `(req, res) => ...` truyền vào hàm | `ChatController::sendMessage` |
+| `export default new SavedService()` | hàm `static`, gọi thẳng `ChatService.sendMessage(...)` |
+| hàm `#riêng` | `private static` |
+| `function f() {}` không trả gì | `void f() {}` |
+
+`synchronized (Database.LOCK) { ... }` thì JS không có. Node chỉ chạy một việc một lúc, còn Java chạy nhiều luồng cùng lúc,
+nên hai khách có thể cùng giành một chỗ trống. Ổ khóa này bắt họ xếp hàng: người trước xong thì người sau mới được vào.
+
+## Chỗ luyện LeetCode ngay trong project
+
+| Dạng bài | Xem ở |
+|---|---|
+| HashMap tra cứu nhanh | `models/AgentModel` |
+| Hàng đợi hai đầu (Deque) | `models/QueueModel` |
+| HashSet chống trùng | `cids` trong `services/ChatService` |
+| Duyệt tìm phần tử nhỏ nhất | `findFreeAgent`, `isFreer` trong `services/QueueService` |
+| Đọc chuỗi từng ký tự, đệ quy | `utils/Json` |
+| Phép toán bit | `net/WebSocketConnection` (khó, xem sau cùng) |

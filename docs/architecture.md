@@ -1,0 +1,173 @@
+# Cấu trúc BE: mỗi thư mục là gì
+
+Toàn bộ BE nằm trong `Backend/`. Hãy hình dung nó là **một phòng khám**: khách tới, gặp bảo vệ, được chỉ đúng quầy, bác sĩ khám, hồ sơ cất vào tủ.
+
+```
+                     Khách bấm nút trên trình duyệt
+                                  │
+  net/            Cửa ra vào      │  nhận dữ liệu từ mạng
+  express/        Người chỉ đường │  xem lệnh tên gì, đưa tới đúng chỗ
+  routes/         Bảng chỉ dẫn    │  lệnh nào thì ai được vào, vào quầy nào
+  middlewares/    Bảo vệ          │  bạn là ai, có được vào không?
+  controllers/    Quầy tiếp nhận  │  đọc giấy tờ, sửa cho đúng mẫu, chuyển đi
+  services/       Bác sĩ          │  làm việc thật sự
+  models/         Tủ hồ sơ        ▼  tìm, thêm, cất dữ liệu
+                              thư mục data/
+```
+
+Các thư mục còn lại đứng bên cạnh để hỗ trợ:
+
+```
+  entities/       Mẫu giấy tờ     hồ sơ khách gồm những ô nào
+  jobs/           Người đi tuần   cứ mỗi giây đi kiểm tra một vòng
+  configs/        Bảng quy định   chờ bao lâu, tối đa mấy khách
+  constants/      Câu soạn sẵn    các câu báo lỗi
+  utils/          Hộp dụng cụ     băm mật khẩu, đọc JSON, ghi log
+```
+
+## Muốn làm gì thì mở thư mục nào
+
+| Sếp muốn | Mở |
+|---|---|
+| Biết hệ thống có những chức năng gì | `routes/` |
+| Biết một chức năng chạy ra sao | `services/` |
+| Biết ai được làm gì | `middlewares/Auth` |
+| Đổi con số (3 khách, 5 phút, 24 giờ) | `configs/Config` |
+| Đổi câu báo lỗi | `constants/Errors` |
+| Biết dữ liệu lưu ở đâu | `models/` |
+| Trả lời thầy về TCP, WebSocket | `net/` |
+
+## Cây thư mục đầy đủ
+
+```
+Backend/
+├── Main.java                     Bật server: đọc cổng, thư mục dữ liệu (như server.js)
+├── ChatApp.java                  Nối các phần lại rồi chạy (như app.js)
+│
+├── routes/                       LỆNH NÀO, AI ĐƯỢC GỌI, VÀO HÀM NÀO
+│   ├── Routes.java               Gom mọi route lại
+│   ├── AuthRoutes.java           Đăng nhập, đăng ký, đăng xuất, vào lại
+│   ├── CustomerRoutes.java       Khách xem phòng, vào hàng đợi, chấm sao, thoát
+│   ├── ChatRoutes.java           Gửi tin, đang gõ, kết thúc, chuyển khách
+│   ├── NoteRoutes.java           Để lại lời nhắn, đánh dấu đã xử lý
+│   ├── ShiftRoutes.java          Nhân viên tạm nghỉ, nhận khách lại
+│   └── ManagerRoutes.java        Thêm, khóa nhân viên; xem và giao lại cuộc chat
+│
+├── middlewares/                  CHẶN TRƯỚC KHI VÀO
+│   ├── Auth.java                 Khách, nhân viên hay quản lý? Không đúng thì chặn
+│   └── RateLimiter.java          Gửi quá nhanh thì chặn (như express-rate-limit)
+│
+├── controllers/                  ĐỌC VÀ LÀM SẠCH req, GỌI SERVICE, TRẢ res
+│   ├── Input.java                Chuẩn hóa dữ liệu gửi lên (như Joi, Zod)
+│   ├── AuthController.java
+│   ├── CustomerController.java
+│   ├── ChatController.java
+│   ├── NoteController.java
+│   ├── ShiftController.java
+│   └── ManagerController.java
+│
+├── services/                     NGHIỆP VỤ, phần quan trọng nhất
+│   ├── AuthService.java          Đăng nhập chung mọi vai trò, khách đăng ký; vào lại bằng token
+│   ├── PasswordService.java      Kiểm tra mật khẩu, dùng chung cho mọi vai trò
+│   ├── LoginLockService.java     Sai mật khẩu 5 lần thì bắt chờ 5 phút
+│   ├── CustomerTokenService.java Cấp, gia hạn, thu hồi token của khách
+│   ├── ConnectionService.java    Có người online, có người rớt mạng thì làm gì
+│   ├── CustomerService.java      Khách vào hàng đợi, khách bấm Thoát
+│   ├── QueueService.java         Hàng đợi từng phòng, giao khách cho nhân viên rảnh
+│   ├── HistoryService.java       Khách xem lại các cuộc chat cũ của mình
+│   ├── SessionService.java       Tìm và kết thúc phiên chat
+│   ├── ChatService.java          Gửi tin, chống trùng tin
+│   ├── TransferService.java      Chuyển khách sang người khác, phòng khác
+│   ├── RatingService.java        Chấm sao
+│   ├── NoteService.java          Lời nhắn khi không có ai trực
+│   ├── ManagerService.java       Việc của quản lý: thêm, khóa nhân viên, xem và giao lại cuộc chat
+│   ├── ShiftService.java         Ca trực: tạm nghỉ, nhận khách lại
+│   ├── NotifyService.java        Đẩy tin xuống trình duyệt của đúng người
+│   ├── ViewService.java          Chọn dữ liệu mỗi người được thấy
+│   └── RestoreService.java       Bật lại server thì xếp lại hàng đợi như cũ
+│
+├── models/                       GIỮ VÀ LƯU DỮ LIỆU
+│   ├── Database.java             Mở dữ liệu, ghi file, giữ ổ khóa chung
+│   ├── AgentModel.java           Nhân viên, quản lý → data/agents.json
+│   ├── CustomerModel.java        Tài khoản khách    → data/customers.json
+│   ├── DepartmentModel.java      Phòng ban          → data/departments.json
+│   ├── SessionModel.java         Phiên chat         → data/sessions/<id>.json
+│   ├── NoteModel.java            Lời nhắn           → data/notes.json
+│   ├── RatingModel.java          Đánh giá           → data/ratings.log
+│   └── QueueModel.java           Hàng đợi, chỉ nằm trong RAM
+│
+├── entities/                     MỘT DÒNG DỮ LIỆU GỒM NHỮNG GÌ
+│   ├── Agent.java                Nhân viên: tên, mật khẩu đã băm, vai trò, phòng
+│   ├── Customer.java             Khách: tên, mật khẩu đã băm, đang ở phiên chat nào
+│   ├── Session.java              Phiên chat: khách nào, ai phụ trách, các tin nhắn
+│   ├── Department.java           Phòng ban: mã, tên
+│   ├── Note.java                 Lời nhắn: tên, cách liên hệ, nội dung
+│   ├── User.java                 Người đang kết nối là ai (như req.user)
+│   ├── Role.java                 3 vai trò: khách, nhân viên, quản lý
+│   ├── SessionStatus.java        Đang chờ, đang chat, đã xong
+│   └── EndReason.java            Vì sao kết thúc: xong, bỏ đi, để lại lời nhắn, im lặng quá lâu
+│
+├── jobs/                         TỰ CHẠY MỖI GIÂY (như setInterval)
+│   ├── Jobs.java                 Đồng hồ gọi ba việc bên dưới
+│   ├── AgentTimeoutJob.java      Nhân viên rớt mạng quá 30 giây: trả khách về hàng
+│   ├── CustomerTimeoutJob.java   Khách chờ mà vắng quá 3 phút: loại khỏi hàng
+│   └── IdleChatJob.java          Cuộc chat im lặng quá 15 phút: tự đóng
+│
+├── configs/
+│   └── Config.java               Mọi con số chỉnh được
+│
+├── constants/
+│   ├── Errors.java               Mọi câu báo lỗi
+│   ├── AppError.java             Lỗi báo cho người dùng: throw new AppError(...)
+│   └── Limits.java               Tên, tin nhắn dài tối đa bao nhiêu
+│
+├── utils/
+│   ├── PasswordUtil.java         Băm mật khẩu (như bcrypt)
+│   ├── TokenUtil.java            Sinh token ngẫu nhiên
+│   ├── Json.java                 JSON.parse, JSON.stringify tự viết
+│   ├── JsonFile.java             Đọc, ghi file JSON
+│   ├── Log.java                  In log
+│   └── StartupBanner.java        In địa chỉ web lúc bật server
+│
+├── express/                      "EXPRESS" TỰ VIẾT, ít khi phải mở
+│   ├── Router.java               router.on("msg", ...)
+│   ├── Request.java              req
+│   ├── Response.java             res
+│   ├── Middleware.java           Khuôn của một middleware
+│   └── Controller.java           Khuôn của một controller
+│
+└── net/                          MẠNG TỰ VIẾT, phần lõi của môn học
+    ├── WebServer.java            Mở cổng 8080, nhận kết nối TCP
+    ├── HttpRequest.java          Đọc yêu cầu HTTP
+    ├── HttpResponse.java         Trả lời HTTP
+    ├── StaticFiles.java          Gửi file giao diện (như express.static)
+    ├── WebSocketHandshake.java   Bắt tay, đổi từ HTTP sang WebSocket
+    ├── WebSocketConnection.java  Một kết nối đang mở: đọc và gửi tin
+    └── WebSocketFrame.java       Đóng gói một tin để gửi đi
+```
+
+## Những cặp dễ nhầm
+
+| Cặp | Khác nhau |
+|---|---|
+| `routes` và `express` | `routes` là danh sách lệnh của mình. `express` là bộ máy chạy danh sách đó, giống thư viện Express |
+| `controllers` và `services` | Controller làm sạch dữ liệu (tên có trống không, dài quá không). Service quyết định nghiệp vụ (tên đã có ai dùng chưa) |
+| `Agent` và `Customer` | Hai bảng tài khoản riêng, chung một form đăng nhập. Tên không trùng nhau; server tìm tài khoản ở bảng nào thì cấp quyền của bảng đó |
+| `entities` và `models` | Entity là tờ hồ sơ. Model là cái tủ đựng hồ sơ |
+| `configs` và `constants` | Config là con số hay chỉnh. Constants là câu chữ và giới hạn cố định |
+| `NotifyService` và `ViewService` | View chọn dữ liệu được xem. Notify gửi dữ liệu đó đi |
+
+## Ví dụ: Lan bấm "Bắt đầu chat"
+
+| Bước | Ở đâu | Chuyện gì xảy ra |
+|---|---|---|
+| 1 | `net/` | Nhận tin `customer_join` từ trình duyệt của Lan |
+| 2 | `express/` + `routes/CustomerRoutes` | Tìm thấy lệnh này thuộc `CustomerController.join` |
+| 3 | `middlewares/Auth` | Lan đã đăng nhập bằng tài khoản khách, cho qua |
+| 4 | `controllers/CustomerController` | Lấy vấn đề, phòng ban từ `req`, nhờ `Input` làm sạch |
+| 5 | `services/CustomerService` | Lan có cuộc chat nào chưa xong ở phòng này không? Không thì tạo phiên mới |
+| 6 | `models/SessionModel`, `QueueModel` | Lưu phiên, thêm Lan vào cuối hàng |
+| 7 | `services/QueueService` | Phòng đó có nhân viên rảnh thì giao Lan luôn |
+| 8 | `services/NotifyService` | Lan thấy "Bạn đứng thứ 1", nhân viên thấy khách mới |
+
+Muốn xem đường đi của các chức năng khác và cú pháp Java so với JS: [luongDi.md](luongDi.md).

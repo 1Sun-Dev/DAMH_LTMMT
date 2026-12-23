@@ -23,14 +23,15 @@ Nguyên nhân: số lần sai được đếm **theo kết nối**, mà kết n�
 
 | File | Việc |
 |---|---|
-| `security/LoginGuard` | Đếm lần sai, chặn tạm |
-| `security/SecurityConfig` | Con số 5 lần, 5 phút |
-| `service/LoginService` | Hỏi `LoginGuard` trước khi kiểm tra mật khẩu |
+| `services/LoginLockService` | Đếm lần sai, chặn tạm |
+| `configs/Config` | Con số 5 lần, 5 phút |
+| `services/PasswordService` | Hỏi `LoginLockService` trước khi kiểm tra mật khẩu, dùng cho cả khách và nhân viên |
 | `net/WebSocketConnection` | Thêm trường `ip` |
 
 ## Kiểm chứng
 
 - Test 9: 8 kết nối thử sai song song, rồi nối lại với mật khẩu đúng vẫn bị chặn; `nv2` vẫn vào được; hết giờ thì `nv1` vào được.
+- Test 17: tài khoản khách cũng bị chặn sau 5 lần sai. Khách và nhân viên dùng chung một lệnh `login` nên chung một cách chặn.
 - Thử trên trình duyệt: lần sai thứ 5 hiện thông báo chờ 5 phút.
 
 ## Còn hạn chế

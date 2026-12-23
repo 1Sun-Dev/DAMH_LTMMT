@@ -14,9 +14,9 @@ Một khách chạy script gửi 1000 tin mỗi giây. Server nhận hết: màn
 
 ## Sửa thế nào
 
-Giống `express-rate-limit`, dùng cách "xô token": mỗi người có một xô 20 lượt, mỗi tin tốn 1 lượt, mỗi giây được đổ thêm 5 lượt.
+Giống `express-rate-limit`, mỗi người có một "ví" 20 lượt, mỗi tin tốn 1 lượt, mỗi giây được nạp lại 5 lượt.
 
-1. Chặn ngay ở `MessageRouter`, trước cả khi đọc JSON, nên **mọi loại tin** đều phải đi qua.
+1. Chặn ngay ở `Router`, trước cả khi đọc JSON, nên **mọi loại tin** đều phải đi qua.
 2. Đếm theo tài khoản nhân viên hoặc phiên của khách, nên nối lại cũng không được thêm lượt. Chưa đăng nhập thì đếm theo kết nối.
 3. Cho dồn 20 tin vì khách vừa có mạng lại sẽ gửi bù nhiều tin một lúc.
 4. Bị từ chối quá 50 lần mà chưa chịu nghỉ thì ngắt.
@@ -24,10 +24,10 @@ Giống `express-rate-limit`, dùng cách "xô token": mỗi người có một 
 
 | File | Việc |
 |---|---|
-| `security/RateLimiter` | Tính lượt gửi |
-| `security/SecurityConfig` | Các con số 5, 20, 50 |
-| `handler/MessageRouter` | Chặn trước khi xử lý |
-| `web/common.js` (`makeOutboxSender`) | Tự gửi lại tin bị chặn |
+| `middlewares/RateLimiter` | Tính lượt gửi |
+| `configs/Config` | Các con số 5, 20, 50 |
+| `express/Router` | Chặn trước khi xử lý |
+| `frontend/src/services/outbox` (`makeResender`) | Tự gửi lại tin bị chặn |
 
 ## Kiểm chứng
 

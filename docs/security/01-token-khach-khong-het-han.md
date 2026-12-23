@@ -16,18 +16,18 @@ Token của khách nằm trong `localStorage`, đóng tab không mất. Server t
 
 ## Sửa thế nào
 
-1. Mỗi phiên có thêm `tokenExpiresAt`, giống `expiresIn` của JWT nhưng do server giữ. Hạn được lưu xuống file nên khởi động lại server vẫn còn.
+1. Mỗi tài khoản khách có `tokenExpiresAt`, giống `expiresIn` của JWT nhưng do server giữ. Hạn được lưu xuống file nên khởi động lại server vẫn còn.
 2. Khách nhắn tin, kết nối lại hoặc rời đi thì hạn được tính lại từ lúc đó.
 3. Khi có người đưa token để vào lại, server kiểm tra hạn trước. Hết hạn thì xóa token và trả `resume_failed`.
 4. Bấm Thoát thì trình duyệt gửi `leave`. Server kết thúc phiên, xóa token, rồi trả `left` để trình duyệt xóa `localStorage`.
 
 | File | Việc |
 |---|---|
-| `security/CustomerTokens` | Cấp, gia hạn, kiểm tra hạn, thu hồi token |
-| `security/SecurityConfig` | Con số 24 giờ |
-| `service/LeaveService` | Xử lý nút Thoát |
-| `service/ResumeService` | Kiểm tra hạn khi vào lại |
-| `web/index.html`, `web/customer.js` | Nút Thoát |
+| `services/CustomerTokenService` | Cấp, gia hạn, kiểm tra hạn, thu hồi token |
+| `configs/Config` | Con số 24 giờ |
+| `services/CustomerService` (`leave`) | Xử lý nút Thoát |
+| `services/AuthService` (`resume`) | Kiểm tra hạn khi vào lại |
+| `frontend/src/services/customerChat` (`leave`) | Nút Thoát |
 
 ## Kiểm chứng
 
@@ -36,6 +36,6 @@ Token của khách nằm trong `localStorage`, đóng tab không mất. Server t
 
 ## Còn hạn chế
 
-- Khách **quên bấm Thoát** thì trong 24 giờ người sau vẫn vào được. Muốn chặt hơn thì giảm số giờ trong `SecurityConfig`.
-- Đang mất mạng mà bấm Thoát thì chỉ xóa được phía trình duyệt; token trên server chờ tự hết hạn, và phiên chat chưa kết thúc.
+- Khách **quên bấm Thoát** thì trong 24 giờ người sau vẫn vào được. Muốn chặt hơn thì giảm số giờ trong `Config`.
+- Đang mất mạng mà bấm Thoát thì chỉ xóa được phía trình duyệt; token trên server chờ tự hết hạn, và phiên chat chưa kết thúc. Khách đăng nhập lại thì token cũ mất hiệu lực.
 - Token nhân viên chưa có hạn. Nó mất hiệu lực khi đăng xuất, đăng nhập lại hoặc server khởi động lại.
