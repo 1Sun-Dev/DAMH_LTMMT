@@ -1,4 +1,4 @@
-package chat;
+package chat.security;
 
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -45,12 +45,5 @@ public final class PasswordUtil {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    /** Token phiên ngẫu nhiên 192 bit, dạng base64url. */
-    public static String newToken() {
-        byte[] b = new byte[24];
-        RNG.nextBytes(b);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
     }
 }

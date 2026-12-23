@@ -35,6 +35,14 @@ function handle(m) {
     case 'state':
       loadSession(m.session);
       break;
+    case 'left':
+      clearLocal();
+      location.reload();
+      break;
+    case 'rate_limited':
+      banner(m.message);
+      outboxSender.later();
+      break;
     case 'resume_failed':
       clearLocal();
       show('join');
@@ -75,10 +83,8 @@ function loadSession(s) {
   // Tin trong outbox mà server đã có -> bỏ; còn lại -> vẽ dạng "đang gửi" và gửi lại
   outbox = outbox.filter((o) => !cidsInHistory.has(o.cid));
   saveOutbox();
-  for (const o of outbox) {
-    drawPending(o);
-    sock.send({ type: 'msg', text: o.text, cid: o.cid });
-  }
+  for (const o of outbox) drawPending(o);
+  outboxSender.flush();
   updateHeader();
 }
 
@@ -173,6 +179,18 @@ function clearLocal() {
 
 // ===== Sự kiện giao diện =====
 
+const outboxSender = makeOutboxSender(
+  () => (session && session.status !== 'ended' ? outbox : []),
+  (o) => sock.send({ type: 'msg', text: o.text, cid: o.cid })
+);
+
+/** Thoát hẳn: server thu hồi token, máy này xoá dữ liệu. Mất mạng thì vẫn xoá phía máy này. */
+function leave() {
+  if (sock.send({ type: 'leave' })) return; // chờ server trả 'left'
+  clearLocal();
+  location.reload();
+}
+
 $('joinForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('name').value.trim(), issue = $('issue').value.trim();
@@ -223,9 +241,10 @@ for (let i = 1; i <= 5; i++) {
 $('rateBtn').addEventListener('click', () => {
   if (chosenStars) sock.send({ type: 'rate', stars: chosenStars, comment: $('rateComment').value });
 });
-$('newBtn').addEventListener('click', () => {
-  clearLocal();
-  location.reload();
+$('newBtn').addEventListener('click', leave);
+$('leaveBtn').addEventListener('click', () => {
+  const ended = session && session.status === 'ended';
+  if (ended || confirm('Thoát sẽ kết thúc phiên chat và xoá đoạn chat khỏi máy này. Tiếp tục?')) leave();
 });
 
 if (!token) show('join');

@@ -63,6 +63,10 @@ function handle(m) {
     }
     case 'queue': renderQueue(m.items); break;
     case 'agents': agentsList = m.agents; renderAgents(); break;
+    case 'rate_limited':
+      banner(m.message);
+      outboxSender.later();
+      break;
     case 'logged_out':
       token = null;
       sessionStorage.removeItem('ag_token');
@@ -96,7 +100,7 @@ function onLogin(m) {
   // Gửi lại tin chưa được xác nhận
   outbox = outbox.filter((o) => !cids.has(o.cid) && sessions.has(o.sid) && !sessions.get(o.sid).closed);
   saveOutbox();
-  for (const o of outbox) sock.send({ type: 'msg', sessionId: o.sid, text: o.text, cid: o.cid });
+  outboxSender.flush();
   if (current && !sessions.has(current)) current = null;
   if (!current && m.sessions.length) current = m.sessions[0].id;
   renderList();
@@ -268,6 +272,11 @@ function show(view) {
 function saveOutbox() { sessionStorage.setItem('ag_outbox', JSON.stringify(outbox)); }
 
 // ===== Sự kiện =====
+
+const outboxSender = makeOutboxSender(
+  () => outbox.filter((o) => sessions.has(o.sid) && !sessions.get(o.sid).closed),
+  (o) => sock.send({ type: 'msg', sessionId: o.sid, text: o.text, cid: o.cid })
+);
 
 $('loginForm').addEventListener('submit', (e) => {
   e.preventDefault();

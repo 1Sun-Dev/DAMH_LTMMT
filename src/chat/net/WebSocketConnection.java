@@ -1,5 +1,8 @@
-package chat;
+package chat.net;
 
+import static chat.net.WebSocketFrame.*;
+
+import chat.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
@@ -32,10 +35,6 @@ public final class WebSocketConnection {
     /** Số frame tối đa chờ gửi. Vượt quá nghĩa là client quá chậm -> ngắt. */
     private static final int SEND_QUEUE_CAPACITY = 1000;
 
-    // Opcode theo RFC 6455 mục 5.2
-    private static final int OP_CONT = 0x0, OP_TEXT = 0x1, OP_BINARY = 0x2,
-            OP_CLOSE = 0x8, OP_PING = 0x9, OP_PONG = 0xA;
-
     private static final byte[] POISON = new byte[0]; // tín hiệu dừng luồng ghi
     private static final AtomicLong ID_GEN = new AtomicLong();
 
@@ -48,6 +47,8 @@ public final class WebSocketConnection {
 
     public final long id = ID_GEN.incrementAndGet();
     public final String remote;
+    /** Địa chỉ IP của client, không kèm cổng. */
+    public final String ip;
     private final Socket socket;
     private final InputStream in;
     private final OutputStream out;
@@ -58,7 +59,7 @@ public final class WebSocketConnection {
 
     /** Thời điểm cuối cùng nhận được dữ liệu (frame bất kỳ, kể cả pong). volatile vì luồng heartbeat đọc. */
     volatile long lastSeen = System.currentTimeMillis();
-    /** Danh tính gắn với kết nối (khách hay nhân viên) - do ChatService quản lý. */
+    /** Danh tính gắn với kết nối (khách hay nhân viên) - kiểu chat.model.Identity, do tầng service gán. */
     public volatile Object attachment;
 
     WebSocketConnection(Socket socket, InputStream in, OutputStream out, Handler handler) {
@@ -67,6 +68,7 @@ public final class WebSocketConnection {
         this.out = out;
         this.handler = handler;
         this.remote = socket.getRemoteSocketAddress().toString();
+        this.ip = socket.getInetAddress().getHostAddress();
     }
 
     /** Chạy trên luồng của kết nối: khởi động luồng ghi rồi vòng lặp đọc tới khi đóng. */
@@ -289,25 +291,4 @@ public final class WebSocketConnection {
     }
 
     public boolean isOpen() { return !closing.get(); }
-
-    /** Đóng gói frame server -> client (server KHÔNG mask). */
-    static byte[] frame(int opcode, byte[] payload) {
-        int n = payload.length;
-        int headerLen = n < 126 ? 2 : (n <= 0xFFFF ? 4 : 10);
-        byte[] f = new byte[headerLen + n];
-        f[0] = (byte) (0x80 | opcode); // FIN = 1
-        if (n < 126) {
-            f[1] = (byte) n;
-        } else if (n <= 0xFFFF) {
-            f[1] = 126;
-            f[2] = (byte) (n >> 8);
-            f[3] = (byte) n;
-        } else {
-            f[1] = 127;
-            long len = n;
-            for (int k = 0; k < 8; k++) f[2 + k] = (byte) (len >> (8 * (7 - k)));
-        }
-        System.arraycopy(payload, 0, f, headerLen, n);
-        return f;
-    }
 }

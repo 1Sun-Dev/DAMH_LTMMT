@@ -75,6 +75,23 @@ function newCid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
+/**
+ * Gửi lại các tin chưa được server xác nhận, từng đợt 10 tin mỗi 2.5s để không vượt giới hạn tốc độ.
+ * list() trả về các tin còn gửi được; gửi trùng cũng không sao vì server lọc theo cid.
+ */
+function makeOutboxSender(list, sendOne) {
+  let timer = null;
+  function later() { clearTimeout(timer); timer = setTimeout(flush, 2500); }
+  function flush() {
+    clearTimeout(timer);
+    const items = list();
+    if (!items.length) return;
+    items.slice(0, 10).forEach(sendOne);
+    later();
+  }
+  return { flush, later };
+}
+
 /** Vẽ một tin nhắn. mine = tin do chính người đang xem gửi. */
 function renderMessage(m, mine) {
   if (m.from === 'system') return el('div', 'msg system', m.text);

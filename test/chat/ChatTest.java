@@ -1,5 +1,8 @@
 package chat;
 
+import chat.security.SecurityConfig;
+import chat.util.Json;
+import chat.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -261,7 +264,8 @@ public final class ChatTest {
     public static void main(String[] args) throws Exception {
         Log.quiet = !Boolean.getBoolean("verbose");
         Path data = Files.createTempDirectory("chattest");
-        Main.Running srv = Main.start(0, data, Paths.get("web"), 2000); // thời gian chờ NV rút còn 2s cho test nhanh
+        ChatApp srv = new ChatApp(0, data, Paths.get("web"), 2000); // thời gian chờ NV rút còn 2s cho test nhanh
+        srv.start();
         port = srv.web.getPort();
         System.out.println("Server test chạy ở cổng " + port + ", data: " + data);
 
@@ -564,7 +568,8 @@ public final class ChatTest {
             }
             srv.stop();
             Thread.sleep(300);
-            Main.Running srv2 = Main.start(0, data, Paths.get("web"), 2000);
+            ChatApp srv2 = new ChatApp(0, data, Paths.get("web"), 2000);
+            srv2.start();
             port = srv2.web.getPort();
             try {
                 Client c = Client.connect("sau-khởi-động-lại");
@@ -587,6 +592,84 @@ public final class ChatTest {
                 srv2.stop();
             }
         });
+
+        // ---------- 8, 9, 10: bảo mật (server riêng, thời gian rút ngắn) ----------
+        SecurityConfig sec = new SecurityConfig();
+        sec.customerTokenTtlMs = 1000;
+        sec.loginBlockMs = 1500;
+        Path data3 = Files.createTempDirectory("chattest-sec");
+        ChatApp srv3 = new ChatApp(0, data3, Paths.get("web"), 2000, sec);
+        srv3.start();
+        port = srv3.web.getPort();
+
+        test("8. Token khách: hết hạn thì không vào lại được, bấm Thoát thì mất hiệu lực ngay", () -> {
+            join(0);
+            cust[0].abort();
+            Thread.sleep(300);
+            Client again = Client.connect("còn hạn");
+            again.send("type", "resume", "token", token[0]);
+            again.await("state");
+            again.expectNone("resume_failed", m -> true, 1200); // đang mở trang thì không bị đá ra
+            again.abort();
+            Thread.sleep(1500);
+            Client late = Client.connect("hết hạn");
+            late.send("type", "resume", "token", token[0]);
+            late.await("resume_failed");
+            late.expectNone("state", m -> true, 0);
+
+            Client nv = login("nv1", "nv1", "matkhau1");
+            join(1);
+            nv.await("session_start", m -> sid[1].equals(map(m.get("session")).get("id")), 3000);
+            cust[1].send("type", "leave");
+            cust[1].await("left");
+            nv.await("session_ended", m -> sid[1].equals(m.get("sessionId")), 3000);
+            cust[1].send("type", "msg", "text", "vẫn gửi được?");
+            cust[1].await("error");
+            Client thief = Client.connect("người sau");
+            thief.send("type", "resume", "token", token[1]);
+            thief.await("resume_failed");
+            nv.send("type", "logout");
+            nv.await("logged_out");
+        });
+
+        test("9. Dò mật khẩu: nối lại vẫn bị chặn, tài khoản khác không ảnh hưởng, hết giờ thì vào được", () -> {
+            // 8 kết nối thử SONG SONG: tối đa 5 lượt được kiểm tra mật khẩu
+            Client[] bots = new Client[8];
+            for (int i = 0; i < bots.length; i++) bots[i] = Client.connect("bot" + i);
+            for (Client b : bots) b.send("type", "agent_login", "username", "nv1", "password", "sai");
+            for (Client b : bots) b.await("login_error", m -> true, 5000);
+            Client real = Client.connect("nối lại");
+            real.send("type", "agent_login", "username", "nv1", "password", "matkhau1");
+            real.await("login_error", m -> String.valueOf(m.get("message")).contains("thử lại sau"), 3000);
+            login("nv2", "nv2", "matkhau2");
+            Thread.sleep(1700);
+            real.send("type", "agent_login", "username", "nv1", "password", "matkhau1");
+            real.await("login_ok", m -> true, 5000);
+        });
+
+        test("10. Gửi quá nhanh: bị chặn, gửi tiếp thì bị ngắt, người khác vẫn chat bình thường", () -> {
+            join(2);
+            join(3);
+            for (int i = 0; i < 40; i++) cust[2].send("type", "msg", "text", "spam " + i);
+            cust[2].await("rate_limited");
+            Thread.sleep(300);
+            int got = 0;
+            synchronized (cust[2].inbox) {
+                for (Map<String, Object> m : cust[2].inbox)
+                    if ("message".equals(m.get("type")) && "customer".equals(msgOf(m).get("from"))) got++;
+            }
+            check(got >= 20 && got <= 25, "chỉ khoảng 20 tin được nhận, thực tế " + got);
+            check(!cust[2].closed, "mới vượt ít thì chưa ngắt");
+            cust[3].send("type", "msg", "text", "tôi vẫn chat được");
+            cust[3].await("message", m -> "tôi vẫn chat được".equals(msgOf(m).get("text")), 3000);
+            try {
+                for (int i = 0; i < 200 && !cust[2].closed; i++) cust[2].send("type", "msg", "text", "spam tiếp " + i);
+            } catch (RuntimeException e) { /* server đã ngắt giữa chừng */ }
+            long end = System.currentTimeMillis() + 3000;
+            while (!cust[2].closed && System.currentTimeMillis() < end) Thread.sleep(50);
+            check(cust[2].closed, "spam tiếp thì phải bị ngắt");
+        });
+        srv3.stop();
 
         System.out.println();
         System.out.println("========== KẾT QUẢ ==========");

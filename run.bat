@@ -4,7 +4,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 if exist out rmdir /s /q out
 mkdir out
-javac --release 11 -encoding UTF-8 -Xlint:-options -d out src\chat\*.java
+javac --release 11 -encoding UTF-8 -Xlint:-options -sourcepath src -d out src\chat\Main.java
 if errorlevel 1 (
   echo Bien dich that bai.
   pause
