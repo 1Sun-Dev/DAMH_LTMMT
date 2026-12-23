@@ -1,0 +1,33 @@
+package entities;
+
+import net.WebSocketConnection;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Một tài khoản đăng nhập: nhân viên hoặc quản lý. */
+public final class Agent {
+    // Lưu xuống file agents.json
+    public String username;
+    public String name;
+    public String passwordHash;
+    public Role role;
+    /** Mã phòng ban. Quản lý thì null vì thấy mọi phòng. */
+    public String department;
+    public boolean disabled;
+
+    // Chỉ nằm trong RAM
+    public String token;
+    public WebSocketConnection conn;
+    public boolean online;
+    /** Đang tạm nghỉ: vẫn chat với khách cũ nhưng không nhận khách mới. */
+    public boolean paused;
+    public long disconnectedAt;
+    /** Lần gần nhất nhắn tin hoặc nhận khách. Càng cũ thì càng rảnh lâu. 0 = từ lúc bật server chưa làm gì. */
+    public long lastActiveAt;
+    /** Quản lý đang mở xem cuộc chat nào. null = không xem cuộc nào. */
+    public String watchingId;
+    /** Mã các phiên đang phụ trách. */
+    public final List<String> sessionIds = new ArrayList<>();
+    public int ratingSum;
+    public int ratingCount;
+}

@@ -2,3 +2,4 @@ out/
 out-test/
 data/
 *.class
+frontend/node_modules/

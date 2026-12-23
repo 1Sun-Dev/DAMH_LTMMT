@@ -1,0 +1,265 @@
+package services;
+
+import configs.Config;
+import entities.Agent;
+import entities.Department;
+import entities.Note;
+import entities.Role;
+import entities.Session;
+import entities.SessionStatus;
+import models.AgentModel;
+import models.DepartmentModel;
+import models.NoteModel;
+import models.QueueModel;
+import models.SessionModel;
+import utils.Json;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Chọn những trường mà mỗi bên được xem, trước khi gửi về client. */
+public final class ViewService {
+    private ViewService() {}
+
+    /** Nhân viên chỉ thấy phòng mình, quản lý thấy mọi phòng. */
+    public static boolean canSee(Agent agent, String department) {
+        if (agent.role == Role.MANAGER) {
+            return true;
+        }
+        return department.equals(agent.department);
+    }
+
+    /** Danh sách phòng cho khách chọn. */
+    public static List<Object> departments() {
+        List<Object> rows = new ArrayList<>();
+        for (Department department : DepartmentModel.findAll()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", department.id);
+            row.put("name", department.name);
+            row.put("online", QueueService.hasAgentOnline(department.id));
+            row.put("waiting", QueueModel.findByDepartment(department.id).size());
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    /** Trạng thái phiên, gửi cho khách. */
+    public static Map<String, Object> status(Session session) {
+        Agent agent = AgentModel.findByUsername(session.agent);
+        Department department = DepartmentModel.findById(session.department);
+
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("status", session.status.name().toLowerCase());
+        view.put("position", QueueModel.positionOf(session.department, session.id));
+        view.put("agentName", agent == null ? null : agent.name);
+        view.put("agentOnline", agent != null && agent.online);
+        view.put("rating", session.rating);
+        view.put("department", department.id);
+        view.put("departmentName", department.name);
+        view.put("deptOnline", QueueService.hasAgentOnline(department.id));
+        view.put("endReason", session.endReason == null ? null : session.endReason.name().toLowerCase());
+        view.put("canRate", canRate(session));
+        return view;
+    }
+
+    /** Toàn bộ phiên, gửi cho khách. */
+    public static Map<String, Object> sessionForCustomer(Session session) {
+        Map<String, Object> view = status(session);
+        view.put("id", session.id);
+        view.put("name", session.customerName);
+        view.put("issue", session.issue);
+        view.put("messages", session.messages);
+        return view;
+    }
+
+    /** Khách đang mở những cuộc nào, ở phòng nào. */
+    public static List<Object> openSessions(List<Session> sessions) {
+        List<Object> rows = new ArrayList<>();
+        for (Session session : sessions) {
+            rows.add(Json.obj("id", session.id, "department", session.department));
+        }
+        return rows;
+    }
+
+    /** Các cuộc chat cũ, gửi cho chính khách đó xem lại. */
+    public static List<Object> history(List<Session> sessions) {
+        List<Object> rows = new ArrayList<>();
+        for (Session session : sessions) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", session.id);
+            row.put("createdAt", session.createdAt);
+            row.put("messages", session.messages);
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    /** Toàn bộ phiên, gửi cho nhân viên. */
+    public static Map<String, Object> sessionForAgent(Session session) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("id", session.id);
+        view.put("customerName", session.customerName);
+        view.put("issue", session.issue);
+        view.put("department", session.department);
+        view.put("createdAt", session.createdAt);
+        view.put("customerOnline", session.customerConn != null);
+        view.put("messages", session.messages);
+        return view;
+    }
+
+    /** Thông tin gửi về ngay khi đăng nhập xong. */
+    public static Map<String, Object> login(Agent agent) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("token", agent.token);
+        view.put("username", agent.username);
+        view.put("name", agent.name);
+        view.put("role", agent.role.name().toLowerCase());
+        view.put("department", agent.department);
+        view.put("departmentName", departmentName(agent.department));
+        view.put("departments", departments());
+        view.put("maxSessions", Config.maxSessionsPerAgent);
+        view.put("sessions", sessionsOf(agent));
+        return view;
+    }
+
+    /** Khách đang chờ mà người này được xem. */
+    public static List<Object> queue(Agent viewer) {
+        List<Object> rows = new ArrayList<>();
+        for (Department department : DepartmentModel.findAll()) {
+            if (canSee(viewer, department.id)) {
+                addWaiting(rows, department.id);
+            }
+        }
+        return rows;
+    }
+
+    /** Mọi cuộc chat đang diễn ra, gửi cho quản lý. Không kèm tin nhắn, muốn đọc thì phải mở xem. */
+    public static List<Object> activeChats() {
+        List<Object> rows = new ArrayList<>();
+        for (Agent agent : AgentModel.findAll()) {
+            for (String sessionId : agent.sessionIds) {
+                Session session = SessionModel.findById(sessionId);
+                rows.add(activeChat(session, agent));
+            }
+        }
+        return rows;
+    }
+
+    private static Map<String, Object> activeChat(Session session, Agent agent) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("sessionId", session.id);
+        row.put("name", session.customerName);
+        row.put("issue", session.issue);
+        row.put("department", session.department);
+        row.put("agent", agent.username);
+        row.put("agentName", agent.name);
+        row.put("agentOnline", agent.online);
+        return row;
+    }
+
+    /** Quản lý thấy thêm người bị khóa và điểm đánh giá. */
+    public static List<Object> agents(Agent viewer) {
+        List<Object> rows = new ArrayList<>();
+        for (Agent agent : AgentModel.findAll()) {
+            if (agent.role != Role.AGENT) {
+                continue;
+            }
+            if (viewer.role == Role.MANAGER) {
+                rows.add(agentForManager(agent));
+            } else if (!agent.disabled) {
+                rows.add(agentForAgent(agent));
+            }
+        }
+        return rows;
+    }
+
+    /** Lời nhắn chưa xử lý mà người này được xem. */
+    public static List<Object> notes(Agent viewer) {
+        List<Object> rows = new ArrayList<>();
+        for (Note note : NoteModel.findOpen()) {
+            if (canSee(viewer, note.department)) {
+                rows.add(noteView(note));
+            }
+        }
+        return rows;
+    }
+
+    private static void addWaiting(List<Object> rows, String department) {
+        for (String sessionId : QueueModel.findByDepartment(department)) {
+            Session session = SessionModel.findById(sessionId);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("sessionId", session.id);
+            row.put("name", session.customerName);
+            row.put("issue", session.issue);
+            row.put("department", session.department);
+            row.put("since", session.createdAt);
+            row.put("online", session.customerConn != null);
+            rows.add(row);
+        }
+    }
+
+    private static Map<String, Object> agentForAgent(Agent agent) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("username", agent.username);
+        row.put("name", agent.name);
+        row.put("department", agent.department);
+        row.put("online", agent.online);
+        row.put("paused", agent.paused);
+        row.put("load", agent.sessionIds.size());
+        return row;
+    }
+
+    private static Map<String, Object> agentForManager(Agent agent) {
+        Map<String, Object> row = agentForAgent(agent);
+        row.put("disabled", agent.disabled);
+        row.put("ratingAvg", averageRating(agent));
+        row.put("ratingCount", agent.ratingCount);
+        return row;
+    }
+
+    private static Map<String, Object> noteView(Note note) {
+        return Json.obj(
+            "id", note.id,
+            "department", note.department,
+            "name", note.name,
+            "contact", note.contact,
+            "issue", note.issue,
+            "text", note.text,
+            "ts", note.ts
+        );
+    }
+
+    private static List<Object> sessionsOf(Agent agent) {
+        List<Object> rows = new ArrayList<>();
+        for (String sessionId : agent.sessionIds) {
+            Session session = SessionModel.findById(sessionId);
+            rows.add(sessionForAgent(session));
+        }
+        return rows;
+    }
+
+    /** Chưa ai chấm thì trả về null. Làm tròn một chữ số thập phân. */
+    private static Double averageRating(Agent agent) {
+        if (agent.ratingCount == 0) {
+            return null;
+        }
+        double average = (double) agent.ratingSum / agent.ratingCount;
+        return Math.round(average * 10) / 10.0;
+    }
+
+    private static boolean canRate(Session session) {
+        if (session.status != SessionStatus.ENDED) {
+            return false;
+        }
+        return session.agent != null && session.rating == 0;
+    }
+
+    private static String departmentName(String id) {
+        Department department = DepartmentModel.findById(id);
+        if (department == null) {
+            return null;
+        }
+        return department.name;
+    }
+}
