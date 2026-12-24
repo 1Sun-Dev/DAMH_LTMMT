@@ -75,16 +75,39 @@ function newCid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
-/** Vẽ một tin nhắn. mine = tin do chính người đang xem gửi. */
-function renderMessage(m, mine) {
+/**
+ * Vẽ một tin nhắn. mine = tin do chính người đang xem gửi.
+ * seenUpTo = phía bên kia đã xem đến id nào -> tin của mình hiện "✓ Đã gửi" hoặc "✓✓ Đã xem".
+ */
+function renderMessage(m, mine, seenUpTo) {
   if (m.from === 'system') return el('div', 'msg system', m.text);
   const wrap = el('div', 'msg ' + (mine ? 'mine' : 'theirs'));
+  if (m.id) wrap.dataset.id = m.id;
   if (!mine) wrap.appendChild(el('div', 'who', m.name));
   wrap.appendChild(el('div', 'text', m.text));
-  wrap.appendChild(el('div', 'time', m.pending ? 'đang gửi…' : fmtTime(m.ts)));
+  const time = el('div', 'time', m.pending ? 'đang gửi…' : fmtTime(m.ts));
+  if (mine && !m.pending) time.appendChild(el('span', 'receipt', ''));
+  wrap.appendChild(time);
   if (m.pending) wrap.classList.add('pending');
+  if (mine && !m.pending) setReceipt(wrap, seenUpTo || 0);
   return wrap;
 }
+
+function setReceipt(node, seenUpTo) {
+  const r = node.querySelector('.receipt');
+  if (!r) return;
+  const seen = Number(node.dataset.id) <= seenUpTo;
+  r.textContent = seen ? ' · ✓✓ Đã xem' : ' · ✓ Đã gửi';
+  r.classList.toggle('seen', seen);
+}
+
+/** Cập nhật trạng thái đã gửi/đã xem cho mọi tin của mình trong khung chat. */
+function updateReceipts(box, seenUpTo) {
+  box.querySelectorAll('.msg.mine[data-id]').forEach((n) => setReceipt(n, seenUpTo));
+}
+
+/** Chỉ báo "đã xem" khi tab đang hiển thị (không bị ẩn/thu nhỏ). */
+function tabVisible() { return document.visibilityState === 'visible'; }
 
 /** Gửi trạng thái "đang gõ" có điều tiết: bật khi gõ, tự tắt sau 2s không gõ. */
 function makeTypingNotifier(sendFn) {

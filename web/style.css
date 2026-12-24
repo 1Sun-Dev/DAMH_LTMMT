@@ -90,3 +90,30 @@ label { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 14px; }
   .sidebar { width: 200px; }
   .transfer select { width: 110px; }
 }
+
+/* Trang giám sát */
+.monitor-body { background: #f1f5f9; }
+.monitor { max-width: 1280px; margin: 0 auto; padding: 16px; }
+.mon-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.mon-head h1 { margin: 0; font-size: 22px; flex: 1; }
+.mon-updated { color: #6b7280; font-size: 13px; }
+.mon-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.mon-card { background: #fff; border-radius: 10px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.mon-card .v { font-size: 22px; font-weight: 700; }
+.mon-card .l { color: #6b7280; font-size: 13px; }
+.mon-panel { background: #fff; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.mon-panel h2 { margin: 0 0 8px; font-size: 16px; }
+.mon-panel h2 small { color: #6b7280; font-weight: 400; }
+#chart { width: 100%; height: 220px; display: block; }
+.legend { font-size: 13px; color: #4b5563; margin-top: 4px; }
+.sw { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin: 0 4px 0 12px; }
+.sw.in { background: #2563eb; } .sw.out { background: #16a34a; }
+.table-wrap { overflow: auto; max-height: 360px; }
+.table-wrap.tall { max-height: 460px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 8px; border-bottom: 1px solid #eef2f7; text-align: left; white-space: nowrap; }
+th { position: sticky; top: 0; background: #f8fafc; font-weight: 600; }
+tr.in td:nth-child(3) { color: #2563eb; } tr.out td:nth-child(3) { color: #16a34a; }
+tr.warn td { background: #fef3c7; }
+.msg .receipt { opacity: .85; }
+.msg .receipt.seen { font-weight: 700; }

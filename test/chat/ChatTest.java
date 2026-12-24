@@ -170,7 +170,16 @@ public final class ChatTest {
         void text(String s) throws IOException { frame(true, 1, s.getBytes(StandardCharsets.UTF_8), true); }
 
         /** Đọc 1 frame server -> client: trả về [opcode, payload]. */
+        /** Đọc 1 frame, tự bỏ qua PING định kỳ của server. */
         Object[] read() throws IOException {
+            while (true) {
+                Object[] f = readAny();
+                if ((Integer) f[0] != 9) return f;
+            }
+        }
+
+        /** Đọc 1 frame bất kỳ (kể cả PING). */
+        Object[] readAny() throws IOException {
             int b0 = in.read(), b1 = in.read();
             if (b0 < 0 || b1 < 0) return new Object[]{-1, new byte[0]};
             long len = b1 & 0x7F;
@@ -237,6 +246,231 @@ public final class ChatTest {
     static final Map<String, Client> agentOf = new HashMap<>();
     static int t2Index;
     static final String NV1 = "Nguyễn Văn An", NV2 = "Trần Thị Bình";
+
+    static Path data3;
+    static Main.Running srv3;
+    static Client mon, b1;      // trang giám sát và nhân viên nv1 trên server 3
+    static String b1Token, cus3Token, cus3Sid;
+    static Client cus3;
+
+    /** Có trong danh sách kết nối của snapshot giám sát không (so khớp cổng phía client). */
+    static Map<String, Object> connByPort(Map<String, Object> snap, int localPort) {
+        for (Object o : list(snap.get("conns"))) {
+            Map<String, Object> c = map(o);
+            if (String.valueOf(c.get("remote")).endsWith(":" + localPort)) return c;
+        }
+        return null;
+    }
+
+    static void testMonitor() throws Exception {
+        // --- Quyền: khách / không đăng nhập / token giả / sai mật khẩu đều bị từ chối ---
+        Client cus = Client.connect("khách-thử-giám-sát");
+        cus.send("type", "customer_join", "name", "Khách Giám Sát", "issue", "Thử quyền");
+        Map<String, Object> jn = cus.await("joined");
+        cus3 = cus;
+        cus3Token = (String) jn.get("token");
+        cus3Sid = (String) map(jn.get("session")).get("id");
+        cus.send("type", "monitor_subscribe", "username", "nv1", "password", "matkhau1");
+        cus.await("error", m -> String.valueOf(m.get("message")).contains("định danh"), 3000);
+        Client x = Client.connect("giám-sát-trái-phép");
+        x.send("type", "monitor_subscribe");
+        x.await("monitor_error");
+        x.send("type", "monitor_subscribe", "token", "token-gia-mao");
+        x.await("monitor_error");
+        x.send("type", "monitor_subscribe", "username", "nv2", "password", "sai");
+        x.await("monitor_error");
+        x.expectNone("monitor", m -> true, 1300); // không nhận được số liệu nào
+
+        // --- Đăng nhập giám sát bằng mật khẩu nv2: KHÔNG được tính là nhân viên online ---
+        mon = Client.connect("giám-sát-nv2");
+        mon.send("type", "monitor_subscribe", "username", "nv2", "password", "matkhau2");
+        String monToken = (String) mon.await("monitor_ok").get("token");
+        cus.await("status", m -> "waiting".equals(m.get("status")), 3000);
+        cus.expectNone("status", m -> "active".equals(m.get("status")), 800); // không có ai nhận khách
+        mon.send("type", "msg", "sessionId", "x", "text", "giám sát gửi tin");
+        mon.await("error", m -> String.valueOf(m.get("message")).contains("giám sát"), 3000);
+        mon.send("type", "transfer", "sessionId", "x", "to", "nv1");
+        mon.await("error", m -> String.valueOf(m.get("message")).contains("giám sát"), 3000);
+        mon.send("type", "end_session", "sessionId", "x");
+        mon.await("error", m -> String.valueOf(m.get("message")).contains("giám sát"), 3000);
+
+        // nv1 đăng nhập thật -> khách được phân cho nv1; danh sách nhân viên báo nv2 offline
+        b1 = Client.connect("nv1-srv3");
+        b1.send("type", "agent_login", "username", "nv1", "password", "matkhau1");
+        b1Token = (String) b1.await("login_ok", m -> true, 5000).get("token");
+        cus.await("status", m -> "active".equals(m.get("status")) && NV1.equals(m.get("agentName")), 3000);
+        Map<String, Object> ag = b1.await("agents", m -> true, 3000);
+        for (Object o : list(ag.get("agents"))) {
+            Map<String, Object> a = map(o);
+            if ("nv2".equals(a.get("username"))) check(Boolean.FALSE.equals(a.get("online")), "trang giám sát không được tính nv2 online");
+        }
+        String secretText = "Nội dung bí mật 123 🔒";
+        cus.send("type", "msg", "text", secretText);
+        b1.await("message", m -> secretText.equals(msgOf(m).get("text")), 3000);
+
+        // --- Đăng nhập giám sát bằng token của trang nhân viên, và bằng token giám sát cũ ---
+        Client mon2 = Client.connect("giám-sát-bằng-token-nv");
+        mon2.send("type", "monitor_subscribe", "token", b1Token);
+        mon2.await("monitor_ok");
+        Client mon3 = Client.connect("giám-sát-kết-nối-lại");
+        mon3.send("type", "monitor_subscribe", "token", monToken);
+        mon3.await("monitor_ok");
+        mon3.await("monitor", m -> true, 2500);
+
+        // --- RTT: client thô trả PONG lạ trước (phải bị bỏ qua), sau đó trả đúng PONG trễ 150 ms ---
+        try (Raw r = new Raw().handshake()) {
+            int lp = r.s.getLocalPort();
+            r.text("{\"type\":\"customer_join\",\"name\":\"Khách RTT\",\"issue\":\"đo RTT\"}");
+            Object[] f;
+            do { f = r.readAny(); } while ((Integer) f[0] != 9);
+            check(((byte[]) f[1]).length == 8, "PING phải mang 8 byte nanoTime");
+            r.frame(true, 10, new byte[]{1, 2, 3, 4, 5, 6, 7, 8}, true);   // PONG payload sai
+            r.frame(true, 10, "tu-phat".getBytes(StandardCharsets.UTF_8), true); // PONG tự phát
+            mon.clear();
+            Map<String, Object> snap = mon.await("monitor", m -> connByPort(m, lp) != null, 2500);
+            check(connByPort(snap, lp).get("rttMs") == null, "PONG lạ không được tính RTT");
+            long end = System.currentTimeMillis() + 2500;
+            while (System.currentTimeMillis() < end) {
+                f = r.readAny();
+                if ((Integer) f[0] == 9) {
+                    Thread.sleep(150);
+                    r.frame(true, 10, (byte[]) f[1], true); // trả đúng payload
+                }
+            }
+            mon.clear();
+            snap = mon.await("monitor", m -> connByPort(m, lp) != null && connByPort(m, lp).get("rttMs") != null, 2500);
+            Map<String, Object> rc = connByPort(snap, lp);
+            double rtt = ((Number) rc.get("rttMs")).doubleValue();
+            check(rtt >= 150 && rtt < 2000, "RTT phải >= 150 ms (đã trễ cố ý), đo được " + rtt);
+            check(Json.num(rc, "framesIn", 0) >= 4 && Json.num(rc, "bytesIn", 0) > 0 && Json.num(rc, "framesOut", 0) > 0, "đếm frame/byte sai");
+            check(String.valueOf(rc.get("role")).startsWith("khách"), "vai trò phải là khách");
+            long rid = Json.num(rc, "id", -1);
+            boolean sawPong = false;
+            for (Object o : list(snap.get("frames"))) {
+                Map<String, Object> fr = map(o);
+                if (Json.num(fr, "conn", 0) == rid && Json.num(fr, "op", 0) == 10 && "in".equals(fr.get("dir"))
+                        && Boolean.TRUE.equals(fr.get("mask")) && Json.num(fr, "len", 0) == 8) sawPong = true;
+            }
+            check(sawPong, "bảng frame phải có PONG vào, mask=1, dài 8");
+        }
+
+        // --- Nội dung snapshot: đủ trường, không lộ token/mật khẩu/nội dung tin ---
+        Map<String, Object> snap = mon.await("monitor", m -> true, 2500);
+        String js = Json.stringify(snap);
+        for (String secret : new String[]{b1Token, monToken, "matkhau", secretText, "Nội dung bí mật"})
+            check(!js.contains(secret), "snapshot giám sát bị lộ: " + secret);
+        Map<String, Object> sv = map(snap.get("server"));
+        check(Json.num(sv, "connections", 0) >= 5 && Json.num(sv, "threads", 0) > 0, "số kết nối/luồng sai");
+        check(!list(snap.get("history")).isEmpty(), "thiếu lịch sử frame/giây");
+        List<Object> frames = list(snap.get("frames"));
+        check(!frames.isEmpty() && frames.size() <= 100, "bảng frame phải có 1..100 dòng");
+        Set<String> keys = new HashSet<>(Arrays.asList("ts", "conn", "dir", "op", "fin", "mask", "len"));
+        for (Object o : frames) check(map(o).keySet().equals(keys), "frame chỉ được có header: " + map(o).keySet());
+        boolean roles = false;
+        for (Object o : list(snap.get("conns"))) if (String.valueOf(map(o).get("role")).startsWith("giám sát")) roles = true;
+        check(roles, "phải thấy vai trò giám sát");
+
+        // --- Nhịp 1 lần/giây ---
+        mon.clear();
+        long t1 = Json.num(mon.await("monitor", m -> true, 2500), "ts", 0);
+        long t2 = Json.num(mon.await("monitor", m -> true, 2500), "ts", 0);
+        long t3 = Json.num(mon.await("monitor", m -> true, 2500), "ts", 0);
+        check(t2 - t1 >= 700 && t2 - t1 <= 1400 && t3 - t2 >= 700 && t3 - t2 <= 1400, "nhịp cập nhật phải ~1s: " + (t2 - t1) + ", " + (t3 - t2));
+
+        // --- Không phụ thuộc khoá ChatService: giữ khoá 2.5s, giám sát vẫn gửi đều ---
+        mon.clear();
+        Thread holder = new Thread(() -> {
+            synchronized (srv3.chat) { // chính khoá mà mọi phương thức nghiệp vụ dùng
+                try { Thread.sleep(2500); } catch (InterruptedException ignored) { }
+            }
+        });
+        holder.start();
+        Thread.sleep(100);
+        mon.await("monitor", m -> true, 1500);
+        mon.await("monitor", m -> true, 1500);
+        check(holder.isAlive(), "khoá chat phải vẫn đang bị giữ khi nhận snapshot");
+        holder.join();
+    }
+
+    static void testSeen() throws Exception {
+        final String s = cus3Sid;
+        cus3.send("type", "msg", "text", "Tin A", "cid", "seen-a");
+        cus3.send("type", "msg", "text", "Tin B", "cid", "seen-b");
+        long idA = Json.num(msgOf(b1.await("message", m -> "Tin A".equals(msgOf(m).get("text")), 3000)), "id", 0);
+        long idB = Json.num(msgOf(b1.await("message", m -> "Tin B".equals(msgOf(m).get("text")), 3000)), "id", 0);
+        check(idB > idA, "id phải tăng");
+
+        // Nhân viên báo đã xem đến B -> khách nhận "seen"
+        b1.send("type", "seen", "sessionId", s, "upTo", idB);
+        cus3.await("seen", m -> "agent".equals(m.get("by")) && Json.num(m, "upTo", 0) == idB, 3000);
+        // Giảm xuống A: bị bỏ qua (không gửi gì cho khách)
+        b1.send("type", "seen", "sessionId", s, "upTo", idA);
+        cus3.expectNone("seen", m -> Json.num(m, "upTo", 0) == idA, 500);
+        // id không tồn tại / sai kiểu -> lỗi
+        b1.send("type", "seen", "sessionId", s, "upTo", idB + 1000);
+        b1.await("error", m -> String.valueOf(m.get("message")).contains("không hợp lệ"), 3000);
+        b1.send("type", "seen", "sessionId", s, "upTo", "abc");
+        b1.await("error", m -> String.valueOf(m.get("message")).contains("không hợp lệ"), 3000);
+        // Nhân viên khác, giám sát, người chưa đăng nhập -> bị từ chối
+        Client b2 = Client.connect("nv2-srv3");
+        b2.send("type", "agent_login", "username", "nv2", "password", "matkhau2");
+        b2.await("login_ok", m -> true, 5000);
+        b2.send("type", "seen", "sessionId", s, "upTo", idB);
+        b2.await("error", m -> String.valueOf(m.get("message")).contains("quyền"), 3000);
+        mon.send("type", "seen", "sessionId", s, "upTo", idB);
+        mon.await("error", m -> String.valueOf(m.get("message")).contains("giám sát"), 3000);
+        Client anon = Client.connect("ẩn danh");
+        anon.send("type", "seen", "sessionId", s, "upTo", 1);
+        anon.await("error");
+        cus3.expectNone("seen", m -> true, 300);
+
+        // Khách xem tin trả lời của nhân viên -> nhân viên nhận "seen"
+        b1.send("type", "msg", "sessionId", s, "text", "Trả lời C");
+        long idC = Json.num(msgOf(cus3.await("message", m -> "Trả lời C".equals(msgOf(m).get("text")), 3000)), "id", 0);
+        cus3.send("type", "seen", "upTo", idC);
+        b1.await("seen", m -> s.equals(m.get("sessionId")) && "customer".equals(m.get("by")) && Json.num(m, "upTo", 0) == idC, 3000);
+
+        // Kết nối lại: cả hai phía nhận lại đúng mốc đã xem
+        cus3.abort();
+        Client c2 = Client.connect("khách-seen-lại");
+        c2.send("type", "resume", "token", cus3Token);
+        Map<String, Object> st = map(c2.await("state").get("session"));
+        check(Json.num(st, "seenByAgent", -1) == idB && Json.num(st, "seenByCustomer", -1) == idC, "khách kết nối lại sai mốc đã xem: " + st.get("seenByAgent") + "/" + st.get("seenByCustomer"));
+        b1.abort();
+        Client b1b = Client.connect("nv1-seen-lại");
+        b1b.send("type", "resume", "token", b1Token);
+        Map<String, Object> lk = b1b.await("login_ok");
+        boolean found = false;
+        for (Object o : list(lk.get("sessions"))) {
+            Map<String, Object> ss = map(o);
+            if (s.equals(ss.get("id"))) {
+                found = true;
+                check(Json.num(ss, "seenByCustomer", -1) == idC && Json.num(ss, "seenByAgent", -1) == idB, "nhân viên kết nối lại sai mốc đã xem");
+            }
+        }
+        check(found, "nhân viên phải nhận lại phiên");
+
+        // Khởi động lại server: mốc đã xem còn nguyên; file phiên định dạng CŨ (không có trường seen) vẫn đọc được
+        srv3.stop();
+        Thread.sleep(300);
+        String oldJson = "{\"id\":\"old12345\",\"customerToken\":\"tok-phien-cu\",\"customerName\":\"Khách bản cũ\","
+                + "\"issue\":\"Phiên tạo từ bản trước\",\"agent\":null,\"status\":\"ENDED\",\"createdAt\":1700000000000,"
+                + "\"endedAt\":1700000100000,\"rating\":4,\"ratingComment\":\"\",\"messages\":[{\"id\":1,\"from\":\"customer\","
+                + "\"name\":\"Khách bản cũ\",\"text\":\"Tin từ bản cũ\",\"ts\":1700000000500,\"cid\":null}]}";
+        Files.write(data3.resolve("sessions").resolve("old12345.json"), oldJson.getBytes(StandardCharsets.UTF_8));
+        srv3 = Main.start(0, data3, Paths.get("web"), 2000, 300);
+        port = srv3.web.getPort();
+        Client c3 = Client.connect("khách-sau-restart");
+        c3.send("type", "resume", "token", cus3Token);
+        st = map(c3.await("state").get("session"));
+        check(Json.num(st, "seenByAgent", -1) == idB && Json.num(st, "seenByCustomer", -1) == idC, "mốc đã xem phải được lưu ra file");
+        Client old = Client.connect("khách-file-cũ");
+        old.send("type", "resume", "token", "tok-phien-cu");
+        st = map(old.await("state").get("session"));
+        check("ended".equals(st.get("status")) && Json.num(st, "rating", 0) == 4, "file cũ phải đọc được");
+        check(Json.num(st, "seenByAgent", -1) == 0 && Json.num(st, "seenByCustomer", -1) == 0, "file cũ: mốc đã xem mặc định 0");
+        check(list(st.get("messages")).size() == 1, "file cũ phải còn 1 tin");
+    }
 
     static Client login(String label, String user, String pass) throws Exception {
         Client c = Client.connect(label);
@@ -586,6 +820,32 @@ public final class ChatTest {
             } finally {
                 srv2.stop();
             }
+        });
+
+        // Từ đây dùng server thứ 3: thư mục dữ liệu mới, PING mỗi 300 ms để đo RTT nhanh
+        data3 = Files.createTempDirectory("chattest3");
+        srv3 = Main.start(0, data3, Paths.get("web"), 2000, 300);
+        port = srv3.web.getPort();
+
+        // ---------- 8 ----------
+        test("8. Trang giám sát: quyền xem, không tính là nhân viên, RTT, không lộ dữ liệu, 1 lần/giây, không giữ khoá chat", ChatTest::testMonitor);
+
+        // ---------- 9 ----------
+        test("9. Đã gửi / đã xem: quyền, chỉ tăng, kết nối lại vẫn đúng, lưu file, đọc được file phiên cũ", ChatTest::testSeen);
+
+        srv3.stop();
+
+        // ---------- 10 ----------
+        test("10. Công cụ thử tải: server riêng + dữ liệu tạm, đo độ trễ, không mất tin, không đụng data/", () -> {
+            Path realAgents = Paths.get("data", "agents.json");
+            String before = Files.exists(realAgents) ? new String(Files.readAllBytes(realAgents), StandardCharsets.UTF_8) : null;
+            LoadTest.Result r = LoadTest.runLevel(12, 3, 2, false);
+            check(r.agents == 3 && r.customers == 9, "12 kết nối phải là 3 nhân viên + 9 khách");
+            check(r.errors == 0 && r.lost == 0, "không được có lỗi/mất tin: lỗi=" + r.errors + " mất=" + r.lost);
+            check(r.received > 0 && r.received == r.sent, "số nhận phải bằng số gửi: " + r.received + "/" + r.sent);
+            check(r.p50Ms > 0 && r.p50Ms <= r.p95Ms && r.p95Ms <= r.p99Ms, "phân vị sai");
+            String after = Files.exists(realAgents) ? new String(Files.readAllBytes(realAgents), StandardCharsets.UTF_8) : null;
+            check(java.util.Objects.equals(before, after), "thử tải không được sửa data/");
         });
 
         System.out.println();

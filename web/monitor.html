@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Giám sát mạng</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="monitor-body">
+  <div id="loginView" class="card hidden">
+    <h1>📡 Giám sát mạng</h1>
+    <p class="sub">Chỉ nhân viên được xem. Trang này không nhận khách.</p>
+    <form id="loginForm">
+      <label for="user">Tên đăng nhập</label>
+      <input id="user" autocomplete="username" required>
+      <label for="pass">Mật khẩu</label>
+      <input id="pass" type="password" autocomplete="current-password" required>
+      <button type="submit" id="loginBtn">Xem giám sát</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+  </div>
+
+  <div id="monView" class="monitor hidden">
+    <header class="mon-head">
+      <h1>📡 Giám sát mạng</h1>
+      <span id="who"></span>
+      <span class="conn" id="conn">Đã kết nối</span>
+      <span class="mon-updated" id="updated"></span>
+    </header>
+
+    <section class="mon-cards" id="cards"></section>
+
+    <section class="mon-panel">
+      <h2>Frame mỗi giây (60 giây gần nhất)</h2>
+      <canvas id="chart" width="1000" height="220"></canvas>
+      <div class="legend"><span class="sw in"></span> frame vào <span class="sw out"></span> frame ra</div>
+    </section>
+
+    <section class="mon-panel">
+      <h2>Kết nối WebSocket (<span id="connCount">0</span>)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>#</th><th>IP:cổng</th><th>Vai trò</th><th>Kết nối lúc</th><th>Thời lượng</th><th>RTT</th>
+            <th>Frame vào</th><th>Frame ra</th><th>Byte vào</th><th>Byte ra</th><th>Hàng đợi gửi</th>
+          </tr></thead>
+          <tbody id="connRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="mon-panel">
+      <h2>100 frame gần nhất <small>(chỉ header, không hiển thị nội dung)</small></h2>
+      <div class="table-wrap tall">
+        <table>
+          <thead><tr><th>Giờ</th><th>Kết nối</th><th>Chiều</th><th>Opcode</th><th>FIN</th><th>Mask</th><th>Độ dài (byte)</th></tr></thead>
+          <tbody id="frameRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="common.js"></script>
+  <script src="monitor.js"></script>
+</body>
+</html>

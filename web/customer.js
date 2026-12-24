@@ -12,6 +12,8 @@ let session = null;          // trạng thái phiên hiện tại
 let seenIds = new Set();     // id tin đã vẽ (chống vẽ trùng)
 let typingTimer = null;
 let chosenStars = 0;
+let maxOtherId = 0;          // id lớn nhất trong các tin của nhân viên/hệ thống
+let reportedSeen = 0;        // đã báo server "đã xem đến" id nào
 
 const sock = new ChatSocket({
   open() {
@@ -48,6 +50,13 @@ function handle(m) {
     case 'typing':
       showTyping(m.typing);
       break;
+    case 'seen':
+      // Nhân viên đã xem đến tin upTo -> cập nhật ✓✓ cho tin của mình
+      if (session && m.by === 'agent') {
+        session.seenByAgent = Math.max(session.seenByAgent || 0, m.upTo);
+        updateReceipts($('messages'), session.seenByAgent);
+      }
+      break;
     case 'presence':
       if (session) { session.agentOnline = m.online; updateHeader(); }
       break;
@@ -67,6 +76,8 @@ function loadSession(s) {
   show('chat');
   $('messages').textContent = '';
   seenIds = new Set();
+  maxOtherId = 0;
+  reportedSeen = s.seenByCustomer || 0; // server nhớ giá trị cũ -> không báo lại
   const cidsInHistory = new Set();
   for (const msg of s.messages) {
     drawMessage(msg);
@@ -80,7 +91,20 @@ function loadSession(s) {
     sock.send({ type: 'msg', text: o.text, cid: o.cid });
   }
   updateHeader();
+  reportSeen();
 }
+
+/**
+ * Báo server "đã xem đến tin X" — chỉ khi đang ở khung chat và tab đang hiển thị,
+ * và chỉ khi có tin mới của phía bên kia (giá trị chỉ tăng).
+ */
+function reportSeen() {
+  if (!session || !tabVisible() || $('chatView').classList.contains('hidden')) return;
+  if (maxOtherId > reportedSeen && sock.send({ type: 'seen', upTo: maxOtherId })) reportedSeen = maxOtherId;
+}
+
+document.addEventListener('visibilitychange', reportSeen);
+window.addEventListener('focus', reportSeen);
 
 function onMessage(msg) {
   if (msg.cid) {
@@ -91,12 +115,14 @@ function onMessage(msg) {
   }
   if (msg.from === 'agent') showTyping(false);
   drawMessage(msg);
+  reportSeen();
 }
 
 function drawMessage(msg) {
   if (seenIds.has(msg.id)) return;
   seenIds.add(msg.id);
-  appendNode(renderMessage(msg, msg.from === 'customer'));
+  if (msg.from !== 'customer') maxOtherId = Math.max(maxOtherId, msg.id);
+  appendNode(renderMessage(msg, msg.from === 'customer', session ? session.seenByAgent : 0));
 }
 
 function drawPending(o) {

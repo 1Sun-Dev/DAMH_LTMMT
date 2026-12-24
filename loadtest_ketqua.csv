@@ -1,0 +1,12 @@
+# Thử tải hệ thống chat - 2026-12-23 20:25:57
+# CPU: 11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz | 8 luồng phần cứng
+# RAM: 15.3 GB
+# Hệ điều hành: Linux 7.3.9-arch1-1 (amd64)
+# Java: OpenJDK 64-Bit Server VM 27.0.1.1 | heap tối đa client: 3922 MB
+# Ghi chú: client và server chạy CÙNG MỘT MÁY (server ở tiến trình JVM riêng, kết nối qua localhost);
+#          độ trễ đo được không gồm độ trễ mạng thật và hai bên tranh CPU với nhau.
+ket_noi,nhan_vien,khach,giay,tin_moi_khach_moi_giay,da_gui,da_nhan,mat,loi,tin_moi_giay,tb_ms,p50_ms,p95_ms,p99_ms
+50,13,37,20,2.0,2960,2960,0,0,148.0,0.431,0.377,0.912,1.316
+100,25,75,20,2.0,6000,6000,0,0,300.0,0.257,0.208,0.546,0.892
+200,50,150,20,2.0,12000,12000,0,0,600.0,0.175,0.124,0.342,0.997
+400,100,300,20,2.0,24000,24000,0,0,1200.0,0.138,0.101,0.223,0.926

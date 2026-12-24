@@ -46,6 +46,14 @@ function handle(m) {
       if (s) { s.typing = m.typing; if (current === s.id) showTyping(); }
       break;
     }
+    case 'seen': {
+      const s = sessions.get(m.sessionId);
+      if (s && m.by === 'customer') {
+        s.seenByCustomer = Math.max(s.seenByCustomer, m.upTo);
+        if (current === s.id) updateReceipts($('messages'), s.seenByCustomer);
+      }
+      break;
+    }
     case 'presence': {
       const s = sessions.get(m.sessionId);
       if (s) { s.customerOnline = m.online; renderList(); if (current === s.id) renderHeader(); }
@@ -91,7 +99,6 @@ function onLogin(m) {
   for (const data of m.sessions) {
     const s = addSession(data);
     for (const msg of data.messages) if (msg.cid) cids.add(msg.cid);
-    s.unread = 0;
   }
   // Gửi lại tin chưa được xác nhận
   outbox = outbox.filter((o) => !cids.has(o.cid) && sessions.has(o.sid) && !sessions.get(o.sid).closed);
@@ -99,16 +106,26 @@ function onLogin(m) {
   for (const o of outbox) sock.send({ type: 'msg', sessionId: o.sid, text: o.text, cid: o.cid });
   if (current && !sessions.has(current)) current = null;
   if (!current && m.sessions.length) current = m.sessions[0].id;
+  const cur = current && sessions.get(current);
+  if (cur && tabVisible()) cur.unread = 0;
   renderList();
   renderChat();
+  reportSeen(cur);
 }
 
 function addSession(data) {
   const s = {
     id: data.id, customerName: data.customerName, issue: data.issue, customerOnline: data.customerOnline,
-    messages: [], seen: new Set(), unread: 0, closed: null, note: null, typing: false
+    messages: [], seen: new Set(), unread: 0, closed: null, note: null, typing: false,
+    seenByCustomer: data.seenByCustomer || 0, // khách đã xem đến tin nào (hiện ✓✓)
+    seenByAgent: data.seenByAgent || 0        // mình đã báo xem đến tin nào (lưu ở server)
   };
-  for (const msg of data.messages) { s.seen.add(msg.id); s.messages.push(msg); }
+  for (const msg of data.messages) {
+    s.seen.add(msg.id);
+    s.messages.push(msg);
+    // Số tin chưa đọc tính từ mốc "đã xem" lưu ở server -> đăng nhập lại vẫn đúng
+    if (msg.from === 'customer' && msg.id > s.seenByAgent) s.unread++;
+  }
   sessions.set(s.id, s);
   return s;
 }
@@ -123,13 +140,33 @@ function onMessage(sid, msg) {
   if (current === sid) {
     const p = msg.cid && document.getElementById('p-' + msg.cid);
     if (p) p.remove();
-    appendNode(renderMessage(msg, msg.from === 'agent'));
+    appendNode(renderMessage(msg, msg.from === 'agent', s.seenByCustomer));
     showTyping();
+    if (msg.from === 'customer' && !tabVisible()) s.unread++;
   } else if (msg.from === 'customer') {
     s.unread++;
   }
   renderList();
+  reportSeen(s);
 }
+
+/** Báo "đã xem" chỉ khi phiên đang mở trên màn hình và tab đang hiển thị; giá trị chỉ tăng. */
+function reportSeen(s) {
+  if (!s || s.closed || current !== s.id || !tabVisible()) return;
+  let maxCustomer = 0;
+  for (const msg of s.messages) if (msg.from === 'customer' && msg.id > maxCustomer) maxCustomer = msg.id;
+  if (maxCustomer > s.seenByAgent && sock.send({ type: 'seen', sessionId: s.id, upTo: maxCustomer })) {
+    s.seenByAgent = maxCustomer;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  const s = current && sessions.get(current);
+  if (!s || !tabVisible()) return;
+  s.unread = 0;
+  renderList();
+  reportSeen(s);
+});
 
 // ===== Vẽ giao diện =====
 
@@ -198,6 +235,7 @@ function select(sid) {
   if (s) s.unread = 0;
   renderList();
   renderChat();
+  reportSeen(s);
   $('input').focus();
 }
 
@@ -210,7 +248,7 @@ function renderChat() {
   const box = $('messages');
   box.textContent = '';
   if (s.note) box.appendChild(el('div', 'msg system', s.note));
-  for (const msg of s.messages) box.appendChild(renderMessage(msg, msg.from === 'agent'));
+  for (const msg of s.messages) box.appendChild(renderMessage(msg, msg.from === 'agent', s.seenByCustomer));
   for (const o of outbox) {
     if (o.sid !== s.id) continue;
     const node = renderMessage({ from: 'agent', text: o.text, pending: true }, true);
@@ -323,5 +361,8 @@ $('transferBtn').addEventListener('click', () => {
 $('logoutBtn').addEventListener('click', () => {
   if (confirm('Đăng xuất? Các khách đang chat sẽ được chuyển lại hàng đợi.')) sock.send({ type: 'logout' });
 });
+
+// Mở trang giám sát ở cửa sổ mới (window.open sao chép sessionStorage nên dùng lại được token đăng nhập)
+$('monitorBtn').addEventListener('click', () => window.open('monitor.html', '_blank'));
 
 if (token) show('desk');

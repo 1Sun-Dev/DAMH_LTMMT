@@ -34,9 +34,12 @@ public final class ChatService implements WebSocketConnection.Handler {
     /** Danh tính gắn với một kết nối sau khi đăng nhập / tham gia. */
     static final class Client {
         final boolean agent;
-        final String id; // username nhân viên hoặc mã phiên của khách
+        /** Kết nối của trang giám sát: KHÔNG phải nhân viên online, không nhận khách, không gửi lệnh chat. */
+        final boolean monitor;
+        final String id; // username nhân viên/giám sát hoặc mã phiên của khách
         int loginFails;
-        Client(boolean agent, String id) { this.agent = agent; this.id = id; }
+        Client(boolean agent, String id) { this(agent, false, id); }
+        Client(boolean agent, boolean monitor, String id) { this.agent = agent; this.monitor = monitor; this.id = id; }
     }
 
     static final class Agent {
@@ -53,6 +56,8 @@ public final class ChatService implements WebSocketConnection.Handler {
         String id, customerToken, customerName, issue, agent;
         Status status = Status.WAITING;
         long createdAt, endedAt, seq;
+        /** "Đã xem đến tin id": mỗi phía một giá trị, chỉ được tăng. File phiên cũ không có -> 0. */
+        long seenByCustomer, seenByAgent;
         int rating;
         String ratingComment = "";
         final List<Map<String, Object>> messages = new ArrayList<>();
@@ -67,6 +72,8 @@ public final class ChatService implements WebSocketConnection.Handler {
     private final Map<String, Session> sessions = new HashMap<>();
     private final Map<String, Session> sessionByToken = new HashMap<>();
     private final Deque<String> queue = new ArrayDeque<>();                // mã phiên đang chờ
+    private final Map<String, String> monitorTokens = new HashMap<>();     // token giám sát -> username
+    private volatile Monitor monitor;
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "kiem-tra-nv");
         t.setDaemon(true);
@@ -86,6 +93,8 @@ public final class ChatService implements WebSocketConnection.Handler {
     }
 
     public void stop() { timer.shutdownNow(); }
+
+    public void setMonitor(Monitor m) { this.monitor = m; }
 
     // ===================== SỰ KIỆN KẾT NỐI =====================
 
@@ -115,10 +124,12 @@ public final class ChatService implements WebSocketConnection.Handler {
                 case "resume": resume(c, m); break;
                 case "msg": message(c, m); break;
                 case "typing": typing(c, m); break;
+                case "seen": seen(c, m); break;
                 case "end_session": endSession(c, m); break;
                 case "rate": rate(c, m); break;
                 case "transfer": transfer(c, m); break;
                 case "logout": logout(c); break;
+                case "monitor_subscribe": monitorSubscribe(c, m); break; // tự quản lý khoá
                 default: error(c, "Loại tin không hỗ trợ: " + type);
             }
         } catch (RuntimeException e) {
@@ -132,6 +143,12 @@ public final class ChatService implements WebSocketConnection.Handler {
         Object att = c.attachment;
         if (!(att instanceof Client)) return;
         Client cl = (Client) att;
+        if (cl.monitor) { // trang giám sát không ảnh hưởng trạng thái chat
+            Monitor mon = monitor;
+            if (mon != null) mon.unsubscribe(c);
+            Log.info("Trang giám sát của " + cl.id + " đóng");
+            return;
+        }
         synchronized (this) {
             if (cl.agent) {
                 Agent a = agents.get(cl.id);
@@ -173,6 +190,7 @@ public final class ChatService implements WebSocketConnection.Handler {
         sessions.put(s.id, s);
         sessionByToken.put(s.customerToken, s);
         c.attachment = new Client(false, s.id);
+        c.label = "khách (phiên " + s.id + ")";
         queue.addLast(s.id);
         Log.info("Khách \"" + name + "\" tạo phiên " + s.id + ", vào cuối hàng đợi (dài " + queue.size() + ")");
 
@@ -198,12 +216,7 @@ public final class ChatService implements WebSocketConnection.Handler {
 
         synchronized (this) {
             if (!ok) {
-                Client tmp = c.attachment instanceof Client ? (Client) c.attachment : new Client(false, null);
-                c.attachment = tmp;
-                tmp.loginFails++;
-                Log.warn("WS#" + c.id + " đăng nhập THẤT BẠI user=" + safe(user) + " (lần " + tmp.loginFails + ")");
-                c.send(Json.stringify(Json.obj("type", "login_error", "message", "Sai tên đăng nhập hoặc mật khẩu")));
-                if (tmp.loginFails >= MAX_LOGIN_FAILS) c.close(1008, "Sai mật khẩu quá nhiều lần");
+                loginFailed(c, user, "login_error");
                 return;
             }
             if (a.token != null) agentByToken.remove(a.token); // token cũ hết hiệu lực
@@ -214,11 +227,67 @@ public final class ChatService implements WebSocketConnection.Handler {
         }
     }
 
+    /** Đếm lần đăng nhập sai trên kết nối; sai MAX_LOGIN_FAILS lần thì ngắt. Phải giữ khoá. */
+    private void loginFailed(WebSocketConnection c, String user, String replyType) {
+        Client tmp = c.attachment instanceof Client ? (Client) c.attachment : new Client(false, null);
+        c.attachment = tmp;
+        tmp.loginFails++;
+        Log.warn("WS#" + c.id + " đăng nhập THẤT BẠI user=" + safe(user) + " (lần " + tmp.loginFails + ")");
+        c.send(Json.stringify(Json.obj("type", replyType, "message", "Sai tên đăng nhập hoặc mật khẩu")));
+        if (tmp.loginFails >= MAX_LOGIN_FAILS) c.close(1008, "Sai mật khẩu quá nhiều lần");
+    }
+
+    // ===================== GIÁM SÁT MẠNG =====================
+
+    /**
+     * Đăng ký xem trang giám sát. Chỉ nhân viên hợp lệ: bằng token (của trang nhân viên hoặc token giám sát
+     * cấp trước đó) hoặc bằng username/mật khẩu. Kết nối được gắn vai trò MONITOR, không đụng tới Agent
+     * -> không tính là nhân viên online, không được phân khách.
+     */
+    private void monitorSubscribe(WebSocketConnection c, Map<String, Object> m) {
+        String token = Json.str(m, "token"), user = Json.str(m, "username"), pass = Json.str(m, "password");
+        Agent a;
+        synchronized (this) {
+            if (identified(c)) { error(c, "Kết nối đã được định danh"); return; }
+            if (token != null) {
+                Agent byAgentToken = agentByToken.get(token);
+                String u = byAgentToken != null ? byAgentToken.username : monitorTokens.get(token);
+                a = u == null ? null : agents.get(u);
+                if (a == null) {
+                    c.send(Json.stringify(Json.obj("type", "monitor_error", "message", "Phiên đăng nhập đã hết hạn, hãy đăng nhập lại")));
+                    return;
+                }
+            } else {
+                a = user == null ? null : agents.get(user);
+            }
+        }
+        // Băm mật khẩu NGOÀI khoá (giống agent_login)
+        boolean ok = token != null
+                || (pass != null && pass.length() <= 200 && a != null && PasswordUtil.verify(pass, a.passwordHash));
+        if (token == null && a == null && pass != null) PasswordUtil.hash(pass);
+
+        synchronized (this) {
+            if (!ok) {
+                loginFailed(c, user, "monitor_error");
+                return;
+            }
+            String mt = token != null && monitorTokens.containsKey(token) ? token : PasswordUtil.newToken();
+            monitorTokens.put(mt, a.username);
+            c.attachment = new Client(false, true, a.username);
+            c.label = "giám sát (" + a.username + ")";
+            Log.info("Nhân viên " + a.username + " MỞ TRANG GIÁM SÁT (WS#" + c.id + ")");
+            c.send(Json.stringify(Json.obj("type", "monitor_ok", "token", mt, "name", a.name)));
+        }
+        Monitor mon = monitor;
+        if (mon != null) mon.subscribe(c); // Monitor có tập hợp an toàn luồng riêng, không cần khoá chat
+    }
+
     /** Gắn kết nối cho nhân viên (đăng nhập hoặc kết nối lại). Gọi khi đang giữ khoá. */
     private void attachAgent(WebSocketConnection c, Agent a) {
         if (a.conn != null && a.conn != c) {
             WebSocketConnection old = a.conn;
             old.attachment = null; // để onClose của kết nối cũ không đánh dấu offline
+            old.label = "đã bị thay thế";
             old.send(Json.stringify(Json.obj("type", "error", "message", "Tài khoản đã đăng nhập ở nơi khác")));
             old.close(4000, "Đăng nhập nơi khác");
         }
@@ -226,6 +295,7 @@ public final class ChatService implements WebSocketConnection.Handler {
         a.online = true;
         a.disconnectedAt = 0;
         c.attachment = new Client(true, a.username);
+        c.label = "nhân viên " + a.username;
 
         List<Object> list = new ArrayList<>();
         for (String sid : a.sessions) list.add(agentView(sessions.get(sid)));
@@ -265,10 +335,12 @@ public final class ChatService implements WebSocketConnection.Handler {
         if (a == null) return;
         Log.info("Nhân viên " + a.username + " ĐĂNG XUẤT");
         agentByToken.remove(a.token);
+        monitorTokens.values().removeIf(u -> u.equals(a.username)); // đăng xuất thì token giám sát cũng hết hạn
         a.token = null;
         a.conn = null;
         a.online = false;
         c.attachment = null;
+        c.label = "chưa định danh";
         requeueFront(a, "Nhân viên đã đăng xuất, bạn được ưu tiên đưa lên đầu hàng đợi.");
         c.send(Json.stringify(Json.obj("type", "logged_out")));
         broadcastAgents();
@@ -299,6 +371,7 @@ public final class ChatService implements WebSocketConnection.Handler {
         }
         s.customerConn = c;
         c.attachment = new Client(false, s.id);
+        c.label = "khách (phiên " + s.id + ")";
         Log.info("Khách phiên " + s.id + " KẾT NỐI LẠI, gửi lại " + s.messages.size() + " tin");
         // Gửi lại toàn bộ trạng thái + lịch sử; client vẽ lại từ đầu nên không mất/không trùng
         c.send(Json.stringify(Json.obj("type", "state", "session", customerView(s))));
@@ -349,6 +422,32 @@ public final class ChatService implements WebSocketConnection.Handler {
             Session s = sessions.get(cl.id);
             if (s.status == Status.ACTIVE) sendAgentOf(s, Json.obj("type", "typing", "sessionId", s.id, "typing", on));
         }
+    }
+
+    /**
+     * Báo "đã xem đến tin upTo". Kiểm tra quyền như gửi tin (nhân viên chỉ với phiên mình phụ trách),
+     * upTo phải là id tin có thật (1..seq) và chỉ được TĂNG: giá trị nhỏ hơn/bằng cũ bị bỏ qua
+     * (gói đến trễ hoặc client gửi lại sau khi kết nối lại).
+     */
+    private synchronized void seen(WebSocketConnection c, Map<String, Object> m) {
+        Client cl = client(c);
+        if (cl == null) return;
+        Session s;
+        if (cl.agent) {
+            s = ownedSession(c, agents.get(cl.id), Json.str(m, "sessionId"));
+            if (s == null) return;
+        } else {
+            s = sessions.get(cl.id);
+        }
+        Object raw = m.get("upTo");
+        long upTo = raw instanceof Long ? (Long) raw : -1;
+        if (upTo < 1 || upTo > s.seq) { error(c, "Mã tin đã xem không hợp lệ"); return; }
+        long current = cl.agent ? s.seenByAgent : s.seenByCustomer;
+        if (upTo <= current) return; // chỉ được tăng
+        if (cl.agent) s.seenByAgent = upTo; else s.seenByCustomer = upTo;
+        persist(s);
+        Map<String, Object> ev = Json.obj("type", "seen", "sessionId", s.id, "by", cl.agent ? "agent" : "customer", "upTo", upTo);
+        if (cl.agent) sendCustomer(s, ev); else sendAgentOf(s, ev);
     }
 
     private synchronized void endSession(WebSocketConnection c, Map<String, Object> m) {
@@ -521,13 +620,16 @@ public final class ChatService implements WebSocketConnection.Handler {
         v.put("id", s.id);
         v.put("name", s.customerName);
         v.put("issue", s.issue);
+        v.put("seenByAgent", s.seenByAgent);
+        v.put("seenByCustomer", s.seenByCustomer);
         v.put("messages", s.messages);
         return v;
     }
 
     private Map<String, Object> agentView(Session s) {
         return Json.obj("id", s.id, "customerName", s.customerName, "issue", s.issue, "createdAt", s.createdAt,
-                "customerOnline", s.customerConn != null, "messages", s.messages);
+                "customerOnline", s.customerConn != null, "seenByCustomer", s.seenByCustomer,
+                "seenByAgent", s.seenByAgent, "messages", s.messages);
     }
 
     private void sendCustomer(Session s, Map<String, Object> ev) {
@@ -555,6 +657,11 @@ public final class ChatService implements WebSocketConnection.Handler {
 
     private Client client(WebSocketConnection c) {
         Object att = c.attachment;
+        if (att instanceof Client && ((Client) att).monitor) {
+            Log.warn("WS#" + c.id + " kết nối giám sát cố gửi lệnh chat -> từ chối");
+            error(c, "Trang giám sát không được gửi lệnh chat");
+            return null;
+        }
         if (att instanceof Client && ((Client) att).id != null) return (Client) att;
         error(c, "Bạn chưa đăng nhập / chưa tham gia");
         return null;
@@ -586,7 +693,7 @@ public final class ChatService implements WebSocketConnection.Handler {
         Object att = c.attachment;
         if (!(att instanceof Client) || ((Client) att).id == null) return "(chưa định danh)";
         Client cl = (Client) att;
-        return cl.agent ? "nv:" + cl.id : "khách:" + cl.id;
+        return cl.monitor ? "giám sát:" + cl.id : cl.agent ? "nv:" + cl.id : "khách:" + cl.id;
     }
 
     private static String clean(String s, int max) {
@@ -607,6 +714,7 @@ public final class ChatService implements WebSocketConnection.Handler {
         store.saveSession(s.id, Json.stringify(Json.obj("id", s.id, "customerToken", s.customerToken,
                 "customerName", s.customerName, "issue", s.issue, "agent", s.agent, "status", s.status.name(),
                 "createdAt", s.createdAt, "endedAt", s.endedAt, "rating", s.rating, "ratingComment", s.ratingComment,
+                "seenByCustomer", s.seenByCustomer, "seenByAgent", s.seenByAgent,
                 "messages", s.messages)));
     }
 
@@ -626,6 +734,8 @@ public final class ChatService implements WebSocketConnection.Handler {
                 s.createdAt = Json.num(m, "createdAt", 0);
                 s.endedAt = Json.num(m, "endedAt", 0);
                 s.rating = (int) Json.num(m, "rating", 0);
+                s.seenByCustomer = Json.num(m, "seenByCustomer", 0); // file bản cũ không có -> 0
+                s.seenByAgent = Json.num(m, "seenByAgent", 0);
                 String rc = Json.str(m, "ratingComment");
                 s.ratingComment = rc == null ? "" : rc;
                 for (Object o : (List<Object>) m.get("messages")) {
@@ -635,6 +745,8 @@ public final class ChatService implements WebSocketConnection.Handler {
                     String cid = Json.str(msg, "cid");
                     if (cid != null) s.cids.add(cid);
                 }
+                s.seenByCustomer = Math.min(s.seenByCustomer, s.seq);
+                s.seenByAgent = Math.min(s.seenByAgent, s.seq);
                 sessions.put(s.id, s);
                 sessionByToken.put(s.customerToken, s);
                 Agent a = s.agent == null ? null : agents.get(s.agent);

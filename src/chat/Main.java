@@ -22,21 +22,32 @@ public final class Main {
         public final WebServer web;
         public final ChatService chat;
         public final Store store;
-        Running(WebServer w, ChatService c, Store s) { web = w; chat = c; store = s; }
+        public final Monitor monitor;
+        Running(WebServer w, ChatService c, Store s, Monitor m) { web = w; chat = c; store = s; monitor = m; }
 
         public void stop() {
+            monitor.stop();
             web.stop();
             chat.stop();
             store.flush();
         }
     }
 
+    /** Chu kỳ PING mặc định (để đo RTT và phát hiện mất kết nối). */
+    public static final long DEFAULT_PING_MS = 5_000;
+
     public static Running start(int port, Path dataDir, Path webDir, long agentGraceMs) throws Exception {
+        return start(port, dataDir, webDir, agentGraceMs, DEFAULT_PING_MS);
+    }
+
+    public static Running start(int port, Path dataDir, Path webDir, long agentGraceMs, long pingMs) throws Exception {
         Store store = new Store(dataDir);
         ChatService chat = new ChatService(store, agentGraceMs);
-        WebServer web = new WebServer(port, webDir, chat);
+        WebServer web = new WebServer(port, webDir, chat, pingMs);
+        Monitor monitor = new Monitor(web.stats());
+        chat.setMonitor(monitor);
         web.start();
-        return new Running(web, chat, store);
+        return new Running(web, chat, store, monitor);
     }
 
     /** Nhận diện card mạng ảo: Docker, máy ảo, VPN... (không phải card Wi-Fi/Ethernet thật). */
@@ -74,6 +85,7 @@ public final class Main {
         System.out.println("=== HỆ THỐNG CHAT HỖ TRỢ KHÁCH HÀNG ===");
         System.out.println("  Khách hàng : http://localhost:" + p + "/");
         System.out.println("  Nhân viên  : http://localhost:" + p + "/agent.html");
+        System.out.println("  Giám sát   : http://localhost:" + p + "/monitor.html");
         // Địa chỉ để MÁY KHÁC trong LAN truy cập: bỏ card ảo (Docker, VPN, máy ảo) để không đưa nhầm IP
         List<String> lan = new ArrayList<>(), virt = new ArrayList<>();
         for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -89,6 +101,7 @@ public final class Main {
             System.out.println("  Máy khác trong LAN:");
             System.out.println("     Khách hàng : http://" + host + ":" + p + "/");
             System.out.println("     Nhân viên  : http://" + host + ":" + p + "/agent.html" + ip.substring(ip.indexOf(' ')));
+            System.out.println("     Giám sát   : http://" + host + ":" + p + "/monitor.html");
         }
         if (lan.isEmpty()) System.out.println("  (!) Không tìm thấy IP LAN - hãy kết nối Wi-Fi/LAN rồi chạy lại.");
         for (String v : virt) System.out.println("  (card ảo, máy khác KHÔNG dùng được: " + v + ")");

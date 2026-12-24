@@ -19,10 +19,15 @@ public final class PasswordUtil {
     private PasswordUtil() {}
 
     public static String hash(String password) {
+        return hash(password, ITERATIONS);
+    }
+
+    /** Băm với số vòng tuỳ chọn (công cụ thử tải dùng số vòng nhỏ cho tài khoản giả để khởi tạo nhanh). */
+    static String hash(String password, int iterations) {
         byte[] salt = new byte[16];
         RNG.nextBytes(salt);
-        byte[] h = pbkdf2(password, salt, ITERATIONS);
-        return "pbkdf2_sha256$" + ITERATIONS + "$" + Base64.getEncoder().encodeToString(salt) + "$" + Base64.getEncoder().encodeToString(h);
+        byte[] h = pbkdf2(password, salt, iterations);
+        return "pbkdf2_sha256$" + iterations + "$" + Base64.getEncoder().encodeToString(salt) + "$" + Base64.getEncoder().encodeToString(h);
     }
 
     public static boolean verify(String password, String stored) {

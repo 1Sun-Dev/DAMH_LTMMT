@@ -61,11 +61,26 @@ public final class WebSocketConnection {
     /** Danh tính gắn với kết nối (khách hay nhân viên) - do ChatService quản lý. */
     public volatile Object attachment;
 
-    WebSocketConnection(Socket socket, InputStream in, OutputStream out, Handler handler) {
+    // ---------- Số liệu cho trang giám sát ----------
+    // Mỗi bộ đếm chỉ có MỘT luồng ghi (luồng đọc ghi *In, luồng ghi ghi *Out) nên không cần khoá;
+    // volatile để luồng giám sát đọc được giá trị mới nhất.
+    public final long connectedAt = System.currentTimeMillis();
+    private final NetStats stats;
+    volatile long framesInCount, bytesInCount, framesOutCount, bytesOutCount;
+    /** Vai trò hiển thị trên trang giám sát ("khách", "nhân viên nv1"...). KHÔNG chứa token. */
+    public volatile String label = "chưa định danh";
+    /** nanoTime đã gửi trong PING đang chờ PONG; NO_PING nếu không có PING nào đang chờ. */
+    private static final long NO_PING = Long.MIN_VALUE;
+    private volatile long pendingPing = NO_PING;
+    /** RTT đo được gần nhất (nano giây), -1 nếu chưa đo được. */
+    volatile long rttNanos = -1;
+
+    WebSocketConnection(Socket socket, InputStream in, OutputStream out, Handler handler, NetStats stats) {
         this.socket = socket;
         this.in = in;
         this.out = out;
         this.handler = handler;
+        this.stats = stats;
         this.remote = socket.getRemoteSocketAddress().toString();
     }
 
@@ -118,9 +133,12 @@ public final class WebSocketConnection {
             if (rsv != 0) { protocolError(1002, "RSV phải bằng 0 (không hỗ trợ extension)"); return; }
             if (!masked) { protocolError(1002, "Frame từ client phải có mask"); return; }
 
+            int headerLen = 2 + 4; // 2 byte đầu + 4 byte mask
             if (len == 126) {
+                headerLen += 2;
                 len = (readByte() << 8) | readByte();               // 16 bit không dấu
             } else if (len == 127) {
+                headerLen += 8;
                 len = 0;
                 for (int k = 0; k < 8; k++) len = (len << 8) | readByte(); // 64 bit
                 if (len < 0) { protocolError(1002, "Độ dài 64 bit không hợp lệ"); return; }
@@ -136,6 +154,9 @@ public final class WebSocketConnection {
             for (int k = 0; k < payload.length; k++) payload[k] ^= mask[k & 3]; // bỏ mask
 
             lastSeen = System.currentTimeMillis();
+            framesInCount++;
+            bytesInCount += headerLen + len;
+            stats.frameIn(this, opcode, fin, masked, len, headerLen + len);
 
             switch (opcode) {
                 case OP_TEXT:
@@ -163,7 +184,8 @@ public final class WebSocketConnection {
                     enqueue(frame(OP_PONG, payload));
                     break;
                 case OP_PONG:
-                    break; // chỉ cần cập nhật lastSeen (đã làm ở trên)
+                    onPong(payload);
+                    break;
                 case OP_CLOSE: {
                     int code = payload.length >= 2 ? ((payload[0] & 0xFF) << 8) | (payload[1] & 0xFF) : 1005;
                     Log.info("WS#" + id + " nhận CLOSE code=" + code);
@@ -176,6 +198,20 @@ public final class WebSocketConnection {
                     return;
             }
         }
+    }
+
+    /**
+     * ĐO RTT: PING của server mang 8 byte = System.nanoTime() lúc gửi. Client phải trả PONG
+     * với đúng payload đó (RFC 6455 mục 5.5.3) -> RTT = nanoTime() hiện tại - giá trị trong payload.
+     * Chỉ chấp nhận PONG khớp PING đang chờ; PONG lạ (tự phát, payload khác, PING cũ) bị bỏ qua.
+     */
+    private void onPong(byte[] payload) {
+        long expected = pendingPing;
+        if (expected == NO_PING || payload.length != 8) return;
+        long sent = ByteBuffer.wrap(payload).getLong();
+        if (sent != expected) return;
+        pendingPing = NO_PING;
+        rttNanos = System.nanoTime() - sent;
     }
 
     /** Giao message hoàn chỉnh cho nghiệp vụ. Trả về false nếu phải đóng kết nối. */
@@ -224,9 +260,15 @@ public final class WebSocketConnection {
         enqueue(frame(OP_TEXT, text.getBytes(StandardCharsets.UTF_8)));
     }
 
+    /** Gửi PING mang nanoTime (gọi từ luồng heartbeat). PING mới thay thế PING cũ chưa được trả lời. */
     void ping() {
-        enqueue(frame(OP_PING, new byte[0]));
+        long now = System.nanoTime();
+        if (now == NO_PING) now++;
+        pendingPing = now;
+        enqueue(frame(OP_PING, ByteBuffer.allocate(8).putLong(now).array()));
     }
+
+    public int queueSize() { return sendQueue.size(); }
 
     private void enqueue(byte[] f) {
         if (closing.get()) return;
@@ -245,12 +287,22 @@ public final class WebSocketConnection {
                 if (f == POISON) break;
                 out.write(f);
                 out.flush();
+                recordOut(f);
             }
         } catch (IOException | InterruptedException e) {
             // socket đã đóng: kết thúc luồng ghi
         } finally {
             closeSocket();
         }
+    }
+
+    /** Ghi số liệu frame vừa gửi: đọc lại header do chính server tạo. */
+    private void recordOut(byte[] f) {
+        int len7 = f[1] & 0x7F;
+        int headerLen = len7 < 126 ? 2 : (len7 == 126 ? 4 : 10);
+        framesOutCount++;
+        bytesOutCount += f.length;
+        stats.frameOut(this, f[0] & 0x0F, (f[0] & 0x80) != 0, f.length - headerLen, f.length);
     }
 
     /** Đóng lịch sự: gửi close frame (code + lý do), sau đó luồng ghi đóng socket. */

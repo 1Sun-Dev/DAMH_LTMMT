@@ -21,7 +21,6 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -36,13 +35,14 @@ public final class WebServer {
     private static final String WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"; // hằng số RFC 6455
     private static final int MAX_HEADER = 8192;
     private static final int MAX_CONNECTIONS = 500;
-    private static final long PING_INTERVAL_MS = 10_000;
     private static final long DEAD_AFTER_MS = 30_000;
 
     private final int requestedPort;
     private final Path webRoot;
     private final WebSocketConnection.Handler wsHandler;
-    private final Set<WebSocketConnection> connections = ConcurrentHashMap.newKeySet();
+    private final NetStats stats = new NetStats();
+    private final Set<WebSocketConnection> connections = stats.connections;
+    private final long pingIntervalMs;
     private final AtomicInteger active = new AtomicInteger();
     private final AtomicInteger threadNo = new AtomicInteger();
     private final ExecutorService pool = Executors.newCachedThreadPool(r -> {
@@ -58,7 +58,8 @@ public final class WebServer {
     private ServerSocket serverSocket;
     private volatile boolean running;
 
-    public WebServer(int port, Path webRoot, WebSocketConnection.Handler wsHandler) throws IOException {
+    public WebServer(int port, Path webRoot, WebSocketConnection.Handler wsHandler, long pingIntervalMs) throws IOException {
+        this.pingIntervalMs = pingIntervalMs;
         this.requestedPort = port;
         this.webRoot = webRoot.toAbsolutePath().normalize().toRealPath();
         this.wsHandler = wsHandler;
@@ -87,10 +88,12 @@ public final class WebServer {
                     c.ping();
                 }
             }
-        }, PING_INTERVAL_MS, PING_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        }, pingIntervalMs, pingIntervalMs, TimeUnit.MILLISECONDS);
     }
 
     public int getPort() { return serverSocket.getLocalPort(); }
+
+    public NetStats stats() { return stats; }
 
     public void stop() {
         running = false;
@@ -222,7 +225,7 @@ public final class WebServer {
         out.flush();
         s.setSoTimeout(0); // từ giờ đọc chặn vô thời hạn; việc phát hiện chết do heartbeat đảm nhiệm
 
-        WebSocketConnection ws = new WebSocketConnection(s, in, out, wsHandler);
+        WebSocketConnection ws = new WebSocketConnection(s, in, out, wsHandler, stats);
         Log.info("WS#" + ws.id + " BẮT TAY thành công với " + remote);
         connections.add(ws);
         try {
