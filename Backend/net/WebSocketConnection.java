@@ -48,6 +48,10 @@ public final class WebSocketConnection {
     public final long id = ID_GEN.incrementAndGet();
     /** Địa chỉ IP của client, không kèm cổng. */
     public final String ip;
+    /** Cổng phía client. Hai tab trên cùng một máy có cùng IP nhưng khác cổng. */
+    public final int port;
+    /** Số frame, số byte, RTT của kết nối này. */
+    public final ConnectionStats stats = new ConnectionStats(id);
     private final Socket socket;
     private final InputStream in;
     private final OutputStream out;
@@ -69,6 +73,7 @@ public final class WebSocketConnection {
         this.out = out;
         this.handler = handler;
         this.ip = socket.getInetAddress().getHostAddress();
+        this.port = socket.getPort();
     }
 
     /** Chạy trên luồng của kết nối: khởi động luồng ghi rồi vòng lặp đọc tới khi đóng. */
@@ -126,9 +131,12 @@ public final class WebSocketConnection {
                 return;
             }
 
+            int headerSize = 6; // 2 byte đầu + 4 byte mask
             if (len == 126) {
+                headerSize = 8;
                 len = (readByte() << 8) | readByte();               // 16 bit không dấu
             } else if (len == 127) {
+                headerSize = 14;
                 len = 0;
                 // 64 bit: ghép 8 byte lại thành một số
                 for (int k = 0; k < 8; k++) {
@@ -159,6 +167,7 @@ public final class WebSocketConnection {
             }
 
             lastSeen = System.currentTimeMillis();
+            stats.received(opcode, fin, len, headerSize);
 
             switch (opcode) {
                 case OP_TEXT:
@@ -199,7 +208,8 @@ public final class WebSocketConnection {
                     enqueue(frame(OP_PONG, payload));
                     break;
                 case OP_PONG:
-                    break; // chỉ cần cập nhật lastSeen (đã làm ở trên)
+                    stats.pong(payload);
+                    break;
                 case OP_CLOSE: {
                     int code = payload.length >= 2 ? ((payload[0] & 0xFF) << 8) | (payload[1] & 0xFF) : 1005;
                     // Đáp lại close rồi đóng (nếu chưa tự gửi close trước đó)
@@ -267,7 +277,12 @@ public final class WebSocketConnection {
     }
 
     void ping() {
-        enqueue(frame(OP_PING, new byte[0]));
+        enqueue(frame(OP_PING, stats.newPing()));
+    }
+
+    /** Còn bao nhiêu frame chờ gửi. Số này tăng dần nghĩa là mạng của client chậm. */
+    public int queueSize() {
+        return sendQueue.size();
     }
 
     private void enqueue(byte[] f) {
@@ -291,6 +306,7 @@ public final class WebSocketConnection {
                 }
                 out.write(f);
                 out.flush();
+                stats.sent(f);
             }
         } catch (IOException | InterruptedException e) {
             // socket đã đóng: kết thúc luồng ghi

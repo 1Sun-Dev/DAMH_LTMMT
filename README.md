@@ -31,7 +31,7 @@ Lệnh trên vừa biên dịch vừa chạy. Tham số đầy đủ:
 | Khách hàng chat | http://localhost:8080/chat |
 | Nhân viên, quản lý | http://localhost:8080/agent |
 
-**Tài khoản demo** (tạo tự động trong `data/agents.json` ở lần chạy đầu, mật khẩu được băm PBKDF2):
+**Tài khoản demo** (tạo tự động ở lần chạy đầu, mật khẩu được băm PBKDF2):
 
 | Tên đăng nhập | Mật khẩu | Họ tên | Vai trò |
 |---|---|---|---|
@@ -43,16 +43,34 @@ Lệnh trên vừa biên dịch vừa chạy. Tham số đầy đủ:
 | `nv6` | `matkhau6` | Vũ Đức Khang | Nhân viên Khiếu nại |
 | `ql1` | `matkhauql1` | Đỗ Mai Lan | Quản lý |
 
-**Tài khoản khách demo** (cũng đăng nhập ở `/login`, tạo tự động khi chưa có `data/customers.json`):
+**Tài khoản khách demo** (cũng đăng nhập ở `/login`, cũng tạo tự động ở lần chạy đầu):
 
 | Tên đăng nhập | Mật khẩu | Họ tên |
 |---|---|---|
 | `khach1` | `matkhau1` | Lan |
 | `khach2` | `matkhau2` | Minh |
 
-Khách khác tự đăng ký ngay ở `/login`. Đăng nhập xong hệ thống tự đưa tới đúng trang theo vai trò. Tên đăng nhập không trùng nhau giữa khách và nhân viên. Tài khoản khách lưu trong `data/customers.json`.
+Khách khác tự đăng ký ngay ở `/login`. Đăng nhập xong hệ thống tự đưa tới đúng trang theo vai trò. Tên đăng nhập không trùng nhau giữa khách và nhân viên.
 
-Danh sách phòng ban nằm trong `data/departments.json`. Thêm phòng là thêm một dòng ở đó rồi chạy lại server.
+### Dữ liệu: một file `data/db.json`
+
+Đồ án không dùng SQL. Mọi dữ liệu nằm trong một file JSON, mỗi khóa là một bảng:
+
+| Bảng | Có gì |
+|---|---|
+| `departments` | Phòng ban |
+| `agents` | Nhân viên, quản lý: mật khẩu đã băm, vai trò, phòng, có bị khóa không |
+| `customers` | Khách: mật khẩu đã băm, token và hạn của token |
+| `sessions` | Phiên chat: khách nào, ai phụ trách, trạng thái, toàn bộ tin nhắn, đã xem tới đâu |
+| `notes` | Lời nhắn khách để lại |
+| `ratings` | Lịch sử chấm sao |
+
+- **Bật server:** đọc cả file vào RAM. **Lúc chạy:** đọc, sửa trong RAM; dữ liệu đổi thì 0,3 giây sau ghi lại cả file.
+- Ghi ra file tạm rồi mới đổi tên, nên mất điện giữa chừng không làm hỏng file cũ. Bấm Ctrl+C thì ghi nốt rồi mới tắt; bị tắt ngang thì có thể mất thay đổi trong khoảng 0,3 giây cuối.
+- **Muốn sửa tay** (ví dụ thêm phòng ban) thì tắt server trước, vì server đang chạy sẽ ghi đè. File sai cú pháp thì server không chạy và báo lỗi, không đè lên file của bạn.
+- `db.lock` để hai server không dùng chung một thư mục dữ liệu.
+- Dữ liệu của bản cũ (`agents.json`, `customers.json`, `sessions/`...) được gom vào `db.json` ở lần chạy đầu. File cũ vẫn để nguyên nhưng không dùng nữa.
+- `data/` không đưa lên git vì có mật khẩu đã băm và nội dung chat.
 
 Muốn xoá sạch dữ liệu demo: tắt server rồi xoá thư mục `data/` (tài khoản demo sẽ được tạo lại).
 
@@ -77,6 +95,15 @@ npm run build     # build ra ../web-dist cho server Java phục vụ
 ```
 
 Test tự khởi động một server riêng (cổng ngẫu nhiên, thư mục dữ liệu tạm), nên không đụng tới `data/`.
+
+### Chạy thử tải
+
+```bash
+./loadtest.sh                                   # Windows: loadtest.bat, mặc định 50/100/200/400 kết nối, 20 giây mỗi mức
+./loadtest.sh --levels 50,100 --seconds 10      # đổi mức; thêm --rate 1 (tin/giây mỗi khách), --out file.csv
+```
+
+Công cụ tự bật một server riêng với dữ liệu tạm, in bảng kết quả và ghi `loadtest_ketqua.csv` (xem mục 8).
 
 ## 2. Chạy trên 2 máy vật lý (bắt buộc khi demo)
 
@@ -145,8 +172,8 @@ báo "Mất kết nối – đang thử lại…", sau đó tự vào lại phi�
                                               │   middlewares -> controllers -> services         │
                                               │   (chung MỘT khoá: Database.LOCK)                │
                                               │              ▼                                  │
-                                              │ models (luồng "luu-file") -> data/*.json, *.log  │
-                                              │ luồng "heartbeat": ping 10s, ngắt nếu 30s im     │
+                                              │ models (luồng "luu-file") -> data/db.json        │
+                                              │ luồng "heartbeat": ping 5s (đo RTT), 30s im: ngắt│
                                               │ luồng "jobs": NV offline > 30s, khách bỏ hàng    │
                                               └────────────────────────────────────────────────┘
 ```
@@ -158,9 +185,10 @@ báo "Mất kết nối – đang thử lại…", sau đó tự vào lại phi�
 | `accept` | 1 | Chặn ở `accept()`, nhận kết nối TCP mới rồi giao cho pool |
 | `conn-N` | 1 cho mỗi kết nối | Đọc header HTTP; nếu là WebSocket thì làm luồng **đọc** frame |
 | `ws-ghi-N` | 1 cho mỗi WebSocket | Lấy frame từ **hàng đợi gửi riêng** rồi ghi ra socket |
-| `heartbeat` | 1 | Cứ 10 s gửi PING; kết nối nào im lặng quá 30 s thì bị ngắt |
+| `heartbeat` | 1 | Cứ 5 s gửi PING mang giờ gửi để đo RTT; kết nối nào im lặng quá 30 s thì bị ngắt |
 | `jobs` | 1 | Mỗi giây kiểm tra nhân viên mất kết nối quá 30 s, khách đang chờ vắng quá 3 phút, cuộc chat im lặng quá 15 phút |
-| `luu-file` | 1 | Ghi file phiên/đánh giá theo đúng thứ tự, không giữ khoá |
+| `luu-file` | 1 | Ghi `db.json`: giữ khoá một lát để chụp dữ liệu, còn ghi ra đĩa thì ngoài khoá |
+| `giam-sat` | 1 | Mỗi giây gửi số liệu mạng cho quản lý đang xem; không đụng khoá chat |
 
 **Vì sao client chậm không làm treo client khác?** Khi server gửi tin cho ai đó, nó chỉ `offer()` frame vào
 `LinkedBlockingQueue` của kết nối đó, nên không bao giờ bị chặn. Nếu mạng của client chậm, chỉ luồng `ws-ghi` của
@@ -169,7 +197,8 @@ chính client đó bị chặn ở `write()`. Hàng đợi đầy (1000 frame) n
 **An toàn luồng.** Mọi trạng thái dùng chung (phiên, hàng đợi, nhân viên) nằm trong `models/` và chỉ được truy cập
 khi giữ `Database.LOCK`. `Router` giữ khoá này trong lúc xử lý một tin, nên mỗi lúc chỉ một tin được sửa dữ liệu. Trong khoá chỉ làm việc nhanh: gửi tin là đẩy vào hàng đợi, còn ghi file thì giao cho luồng
 `luu-file`. Việc chậm duy nhất là băm PBKDF2 khi đăng nhập (khoảng 50–100 ms), nên được làm **ngoài khoá**.
-Các biến đọc từ nhiều luồng ngoài khoá (`lastSeen`, `user`) được khai báo `volatile`; bộ đếm dùng `AtomicLong`/`AtomicBoolean`.
+Các biến đọc từ nhiều luồng ngoài khoá (`lastSeen`, `user`, `rttNanos`) được khai báo `volatile`; bộ đếm dùng `AtomicLong`/`AtomicBoolean`.
+Số liệu giám sát nằm riêng trong `net/NetStats`, nên trang giám sát không bao giờ làm chậm việc chat (đã có test giữ khoá chat 2,5 s mà số liệu vẫn tới đều).
 
 ## 4. Giao thức tin nhắn
 
@@ -188,6 +217,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `resume` | Cả hai | `token` | Vào trang chat hoặc kết nối lại bằng token, nhận toàn bộ trạng thái |
 | `msg` | Cả hai | `sessionId`, `text` (≤2000), `cid` | Gửi tin. Khách không gửi `sessionId` thì là phiên mở gần nhất; gửi mã phiên của người khác thì bị từ chối. `cid` là mã do client sinh để chống trùng |
 | `typing` | Cả hai | `sessionId`, `typing` (bool) | Báo "đang gõ" |
+| `seen` | Cả hai | `sessionId`, `upTo` (mã tin) | Đã đọc tới tin `upTo`. Mã phải có thật và chỉ được tăng |
 | `end_session` | Cả hai | `sessionId` | Kết thúc một phiên (khách đang chờ thì rời hàng đợi). Phiên im lặng quá 15 phút thì server tự đóng |
 | `rate` | Khách | `sessionId`, `stars` (1–5), `comment` | Đánh giá, chỉ sau khi phiên kết thúc, mỗi phiên một lần |
 | `transfer` | Nhân viên | `sessionId`, và `to` (username) hoặc `toDepartment` | Chuyển khách cho nhân viên khác, hoặc lên đầu hàng phòng khác. Khách đang có phiên khác ở phòng đó thì không chuyển được |
@@ -198,6 +228,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `chat_watch` | Quản lý | `sessionId` | Mở xem một cuộc chat đang diễn ra; từ lúc đó nhận cả tin mới |
 | `chat_unwatch` | Quản lý | — | Thôi xem |
 | `chat_assign` | Quản lý | `sessionId`, `to` (username) | Giao khách của bất kỳ nhân viên nào cho người khác. Người nhận phải online, không tạm nghỉ và chưa đủ khách |
+| `monitor_start`, `monitor_stop` | Quản lý | — | Bắt đầu, thôi nhận số liệu mạng mỗi giây |
 | `logout` | Nhân viên, quản lý | — | Đăng xuất; khách của nhân viên được đưa lên đầu hàng đợi |
 | `leave` | Khách | — | Đăng xuất: kết thúc mọi phiên đang mở và thu hồi token |
 | `ping` | Cả hai | — | Heartbeat ứng dụng, server trả `pong` |
@@ -211,13 +242,13 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `signed_in` | Người đăng nhập | `role` (customer/agent/manager), `token` | Đúng mật khẩu hoặc đăng ký xong. Trang đăng nhập cất token rồi chuyển sang `/chat` hoặc `/agent` |
 | `customer_ok` | Khách | `token`, `username`, `name`, `hasSession`, `openSessions[]` {id, department} | `resume` thành công. `hasSession` = true thì ngay sau đó có các tin `state`, mỗi phiên một tin, phiên mở gần nhất trước |
 | `joined` | Khách | `session` | Tạo phiên thành công |
-| `state` | Khách | `session` {id, status, position, agentName, agentOnline, rating, messages[]} | Trạng thái đầy đủ khi kết nối lại |
+| `state` | Khách | `session` {id, status, position, agentName, agentOnline, rating, seenByAgent, seenByCustomer, messages[]} | Trạng thái đầy đủ khi kết nối lại |
 | `status` | Khách | `sessionId`, `status` (waiting/active/ended), `position`, `agentName`, `agentOnline`, `department`, `departmentName`, `deptOnline`, `endReason` (ended/abandoned/note/idle), `canRate` | Trạng thái thay đổi, vị trí trong hàng đợi của phòng. `state` và `joined` cũng có các trường này |
 | `note_saved` | Khách | — | Đã nhận lời nhắn |
 | `login_ok` | Nhân viên, quản lý | `token`, `name`, `role`, `department`, `departmentName`, `departments[]`, `maxSessions`, `sessions[]` | `resume` thành công, kèm các phiên đang mở |
 | `login_error` | Người đăng nhập | `message` | Sai tài khoản/mật khẩu (sai 5 lần thì bị ngắt) |
 | `resume_failed` | Cả hai | — | Token không hợp lệ hoặc hết hạn |
-| `session_start` | Nhân viên | `session` {id, customerName, issue, customerOnline, messages[]} | Được phân/chuyển một khách mới |
+| `session_start` | Nhân viên | `session` {id, customerName, issue, customerOnline, seenByCustomer, seenByAgent, messages[]} | Được phân/chuyển một khách mới |
 | `session_removed` | Nhân viên | `sessionId`, `reason` | Phiên đã được chuyển đi |
 | `session_ended` | Nhân viên | `sessionId`, `by` | Phiên kết thúc |
 | `message` | Hai phía của phiên, quản lý đang xem | `sessionId`, `message` {id, from, name, text, ts, cid} | Tin mới. `from` = customer/agent/system |
@@ -234,6 +265,8 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `rate_limited` | Người gửi | `message` | Gửi quá nhanh, tin bị từ chối (client tự gửi lại) |
 | `logged_out` | Nhân viên, quản lý | `message` nếu bị khoá | Đã đăng xuất |
 | `error` | Người gửi | `message` | Lỗi: JSON hỏng, thiếu quyền, tin quá dài... |
+| `seen` | Phía bên kia | `sessionId`, `upTo` | Bên kia đã đọc tới tin `upTo`, hiện "Đã xem" |
+| `monitor` | Quản lý đang xem | `server`, `history[]` (60 giây), `connections[]`, `frames[]` (100 frame) | Số liệu mạng, mỗi giây một lần, chỉ có phần đầu của frame |
 | `pong` | Người gửi | — | Trả lời `ping` |
 
 ### Không mất, không trùng tin khi kết nối lại
@@ -254,13 +287,51 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 - **Phân mảnh**: frame đầu có FIN=0, sau đó là các frame continuation (opcode 0) cho tới khi FIN=1. Control frame (ping)
   được phép chen giữa các mảnh.
 - **Ping/Pong/Close**: nhận PING thì trả PONG cùng payload; nhận CLOSE thì đáp CLOSE cùng mã rồi đóng.
-  Server tự ping mỗi 10 s; kết nối im lặng quá 30 s bị coi là chết. Trình duyệt không nhìn thấy ping ở tầng frame,
+  Server tự ping mỗi 5 s, nội dung là giờ gửi để đo RTT (mục 6); kết nối im lặng quá 30 s bị coi là chết. Trình duyệt không nhìn thấy ping ở tầng frame,
   nên client còn gửi `{"type":"ping"}` ở tầng ứng dụng để tự phát hiện mất mạng.
 - **Giới hạn và mã đóng**: frame hoặc message > 64 KB → 1009 (kiểm tra *trước khi* cấp phát bộ nhớ); thiếu mask,
   RSV ≠ 0 hoặc control frame sai → 1002; UTF-8 sai → 1007; frame nhị phân → 1003; header HTTP > 8 KB thì bị từ chối;
   tối đa 500 kết nối đồng thời.
 
-## 6. Bảo mật cơ bản
+## 6. Giám sát mạng (quản lý, mục **Mạng**)
+
+Đăng nhập `ql1`, bấm biểu tượng sóng ở cột trái. Số liệu cập nhật mỗi giây:
+
+| Khu vực | Nội dung |
+|---|---|
+| Hàng số | Số kết nối, số luồng Java, tổng byte vào/ra, thời gian đã chạy |
+| Biểu đồ | Frame nhận vào, gửi ra mỗi giây trong 60 giây gần nhất, tự vẽ bằng SVG |
+| Kết nối đang mở | Ai, IP và cổng, **RTT**, đã nối bao lâu, số frame và byte, hàng chờ gửi |
+| 100 frame gần nhất | Giờ, chiều, loại (TEXT/PING/PONG...), FIN, mask, độ dài. **Không có nội dung tin nhắn** |
+
+**Đo RTT.** Server gửi PING mang 8 byte giờ gửi. RFC 6455 bắt trình duyệt trả PONG đúng nội dung đó, nên
+`RTT = giờ hiện tại − giờ trong PONG`. PONG lạ không khớp thì bỏ qua.
+
+## 7. Đã gửi, Đã xem
+
+- Tin cuối cùng của mình hiện **Đã gửi** khi server đã nhận, **Đã xem** khi bên kia đọc tới.
+- Chỉ tính là đã xem khi cuộc chat đang mở **và** tab đang hiện. Thu nhỏ trình duyệt thì vẫn là "Đã gửi".
+- Mốc đã xem lưu trong `db.json`, nên tải lại trang hay bật lại server vẫn đúng.
+
+## 8. Thử tải
+
+Mỗi mức bật một server riêng, mở N kết nối WebSocket: cứ 1 nhân viên chat với 3 khách. Mỗi khách gửi 1 tin/giây, nhân viên trả lời ngay.
+Trong tin có ghi giờ gửi, bên kia nhận được thì trừ ra độ trễ. "Mất" là số tin đã gửi mà bên kia không nhận.
+Mỗi khách chỉ gửi 1 tin/giây vì server chặn ai gửi quá 5 tin/giây, mà một nhân viên phải trả lời 3 khách.
+
+Kết quả đo ngày 25/12/2026, mỗi mức 10 giây (`loadtest_ketqua.csv`):
+
+| Kết nối | NV / Khách | Đã gửi | Đã nhận | Mất | Lỗi | TB (ms) | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|---|---|---|
+| 50 | 13 / 37 | 740 | 740 | 0 | 0 | 0,64 | 0,58 | 1,23 | 1,74 |
+| 100 | 25 / 75 | 1 500 | 1 500 | 0 | 0 | 0,43 | 0,39 | 0,77 | 1,26 |
+| 200 | 50 / 150 | 3 002 | 3 002 | 0 | 0 | 0,44 | 0,34 | 0,77 | 3,78 |
+| 400 | 100 / 300 | 5 999 | 5 999 | 0 | 0 | 0,50 | 0,35 | 0,77 | 5,62 |
+
+p95 = 0,77 ms nghĩa là 95% số tin tới nơi trong 0,77 ms. p99 tăng khi đông người, một phần có thể do server phải chụp cả `db.json` trong khoá, chưa đo riêng.
+Máy đo: AMD Ryzen 7 6800H, RAM 16 GB, Windows 11, Java 17. **Client và server chạy cùng một máy**, nên chưa tính độ trễ mạng thật.
+
+## 9. Bảo mật cơ bản
 
 | Nội dung | Cách làm |
 |---|---|
@@ -270,15 +341,34 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | XSS | React tự escape mọi nội dung hiển thị, không dùng `dangerouslySetInnerHTML`; thêm header CSP `default-src 'self'` |
 | Path traversal | Giải mã URL, `normalize()`, kiểm tra `startsWith(webRoot)` và `toRealPath()` (chặn cả symlink) |
 | Giới hạn | Tin ≤ 2000 ký tự, tên ≤ 50, vấn đề ≤ 300, JSON lồng ≤ 32 cấp, frame ≤ 64 KB |
-| Phân quyền | 3 role: khách, nhân viên, quản lý, kiểm tra ở `middlewares/Auth`. Nhân viên chỉ thấy hàng đợi và lời nhắn phòng mình; nhân viên chỉ gửi/kết thúc/chuyển được phiên **ACTIVE do chính mình phụ trách**; quản lý xem và giao lại được mọi phiên đang diễn ra nhưng không nhắn thay nhân viên; khách phải đăng nhập và chỉ thao tác trên phiên của mình (server bỏ qua `sessionId` khách gửi lên) |
+| Phân quyền | 3 vai trò, server kiểm tra ở từng lệnh, xem bảng bên dưới |
 | Dò mật khẩu | Sai 5 lần (cùng tài khoản + IP) thì chờ 5 phút, nối lại cũng vậy; username không tồn tại vẫn băm một lần để thời gian phản hồi như nhau |
 | Token khách | Hết hạn sau 24 giờ không hoạt động; bấm Thoát thì thu hồi ngay |
 | Chống spam | 5 tin/giây, dồn tối đa 20; cố gửi tiếp thì bị ngắt |
 | Log | Không in mật khẩu, token hay nội dung tin nhắn; chỉ in kết nối mới, cảnh báo và lỗi |
 
+### Phân quyền
+
+Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng không tính. Mỗi lệnh khai báo ai được gọi ngay trong `routes/`.
+
+| Việc | Khách | Nhân viên | Quản lý |
+|---|---|---|---|
+| Chọn phòng, vào hàng đợi, để lại lời nhắn, chấm sao | Có | Không | Không |
+| Xem lại chat cũ | Của chính mình | Không | Không |
+| Nhắn tin, đã xem, kết thúc | Cuộc của mình | Khách mình đang phụ trách | Không, chỉ xem |
+| Chuyển khách | Không | Khách mình đang phụ trách | Khách của bất kỳ ai |
+| Tạm nghỉ | Không | Có | Không |
+| Hàng đợi, lời nhắn | Không | Phòng mình | Mọi phòng |
+| Xem cuộc chat của người khác | Không | Không | Có, khi đang diễn ra |
+| Thêm, khóa nhân viên; xem điểm sao | Không | Không | Có |
+| Giám sát mạng | Không | Không | Có |
+
+Chặn hai lớp: `middlewares/Auth` hỏi "vai trò này được dùng lệnh này không", service hỏi tiếp "cuộc chat này có phải của bạn không".
+Test 29 thử mọi lệnh với mọi vai trò; thêm lệnh mới mà quên khai báo quyền trong test là test trượt.
+
 Chi tiết từng lỗi đã sửa nằm trong `docs/security/`, mỗi lỗi một file.
 
-## 7. Tổ chức source code
+## 10. Tổ chức source code
 
 Xếp theo kiểu Express: `routes` → `middlewares` → `controllers` → `services` → `models`.
 Chú thích từng thư mục, từng file nằm ở [`docs/architecture.md`](docs/architecture.md).
@@ -291,7 +381,7 @@ Backend/
   middlewares/    kiểm tra vai trò, chống gửi quá nhanh
   controllers/    đọc và làm sạch req, gọi service, trả res
   services/       nghiệp vụ
-  models/         dữ liệu: RAM + file trong data/
+  models/         dữ liệu: RAM + data/db.json
   entities/       một dòng dữ liệu có những trường nào
   jobs/           việc chạy mỗi giây
   configs/, constants/, utils/   con số chỉnh được, câu báo lỗi, hàm phụ
@@ -319,6 +409,8 @@ Backend/
 | `frontend/src/index.css`, `tailwind.config.js` | 5 màu gốc; cỡ chữ, khoảng cách, bo góc |
 | `frontend/tests/` | Test giao diện, cây thư mục như `src/` |
 | `web-dist/` | Bản build của `frontend/`, không sửa tay |
+| `net/NetStats`, `ConnectionStats`, `FrameRecord` | Đếm frame, byte, đo RTT cho mục Mạng |
+| `test/LoadTest` | Công cụ thử tải: server riêng, dữ liệu tạm, đo độ trễ, xuất CSV |
 | `test/ChatTest` | Kiểm thử tích hợp bằng `java.net.http.WebSocket` và socket thô |
 
 **Thêm một chức năng mới:** thêm một dòng `router.on("type", ...)` trong `routes/`, rồi viết hàm ở controller và service.
@@ -336,19 +428,20 @@ Backend/
 - Sau khi server khởi động lại: phiên đang chat chờ nhân viên cũ đăng nhập lại trong 30 s, quá hạn thì lên đầu hàng đợi;
   khách dùng token cũ để vào lại phiên. Nhân viên phải đăng nhập lại vì token nhân viên không lưu ra đĩa.
 
-## 8. Kịch bản demo gợi ý (2 máy, khoảng 5 phút)
+## 11. Kịch bản demo gợi ý (2 máy, khoảng 5 phút)
 
 1. Máy A: `./run.sh`, chỉ cho giảng viên log khởi động và địa chỉ LAN.
 2. Máy A: `/login`, đăng nhập `nv1`; cửa sổ ẩn danh đăng nhập `nv2`.
 3. Máy B (và điện thoại nếu có): mở `http://<IP-A>:8080/`, chọn phòng, bấm **Vào chat**, đăng ký tài khoản. Trên log máy A, chỉ dòng
    `Có kết nối mới từ máy <IP-máy-B>`.
-4. Chat hai chiều giữa máy A và máy B; chỉ "đang gõ", giờ gửi và số tin chưa đọc trên tab nhân viên.
+4. Cửa sổ khác: đăng nhập `ql1`, mở mục **Mạng**. Chỉ IP và RTT của máy B, so với kết nối từ chính máy A.
+   Chat hai chiều giữa máy A và máy B; chỉ "đang gõ", "Đã gửi" đổi thành "Đã xem", giờ gửi và số tin chưa đọc trên tab nhân viên.
 5. Chuyển khách từ nv1 sang nv2.
 6. Tắt Wi-Fi máy B 10 giây rồi bật lại: khách tự kết nối lại, lịch sử còn nguyên. (Hoặc `Ctrl+C` server rồi chạy lại.)
-7. Kết thúc phiên, chấm sao trên máy B, mở `data/ratings.log` trên máy A.
-8. `./test.sh`: 24 test tự động.
+7. Kết thúc phiên, chấm sao trên máy B, mở `data/db.json` trên máy A, tìm bảng `ratings`.
+8. `./test.sh`: 29 test tự động.
 
-## 9. Hướng phát triển
+## 12. Hướng phát triển
 
 - Gửi file/ảnh trong khung chat.
 - Chatbot trả lời tự động khi chưa có nhân viên.
@@ -357,3 +450,4 @@ Backend/
 - Quản lý đổi mật khẩu nhân viên; một nhân viên thuộc nhiều phòng.
 - Dùng NIO/`Selector` hoặc virtual thread (JDK 21) để phục vụ hàng chục nghìn kết nối.
 - Kiểm tra header `Origin`.
+- Thử tải từ máy khác qua LAN để có cả độ trễ mạng thật.

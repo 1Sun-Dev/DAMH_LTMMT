@@ -19,7 +19,15 @@ public final class Auth {
         }
     }
 
-    public static void signedIn(Request req) {
+    /** Hai bên của cuộc chat: khách và nhân viên. Quản lý chỉ xem, không nhắn thay. */
+    public static void chatMember(Request req) {
+        signedIn(req);
+        if (req.user.role == Role.MANAGER) {
+            throw new AppError(Errors.NO_PERMISSION);
+        }
+    }
+
+    private static void signedIn(Request req) {
         if (req.user == null) {
             throw new AppError(Errors.NOT_SIGNED_IN);
         }

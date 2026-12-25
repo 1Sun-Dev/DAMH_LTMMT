@@ -12,7 +12,7 @@ Toàn bộ BE nằm trong `Backend/`. Hãy hình dung nó là **một phòng kh�
   controllers/    Quầy tiếp nhận  │  đọc giấy tờ, sửa cho đúng mẫu, chuyển đi
   services/       Bác sĩ          │  làm việc thật sự
   models/         Tủ hồ sơ        ▼  tìm, thêm, cất dữ liệu
-                              thư mục data/
+                              file data/db.json
 ```
 
 Các thư mục còn lại đứng bên cạnh để hỗ trợ:
@@ -48,10 +48,10 @@ Backend/
 │   ├── Routes.java               Gom mọi route lại
 │   ├── AuthRoutes.java           Đăng nhập, đăng ký, đăng xuất, vào lại
 │   ├── CustomerRoutes.java       Khách xem phòng, vào hàng đợi, chấm sao, thoát
-│   ├── ChatRoutes.java           Gửi tin, đang gõ, kết thúc, chuyển khách
+│   ├── ChatRoutes.java           Gửi tin, đang gõ, đã xem, kết thúc, chuyển khách
 │   ├── NoteRoutes.java           Để lại lời nhắn, đánh dấu đã xử lý
 │   ├── ShiftRoutes.java          Nhân viên tạm nghỉ, nhận khách lại
-│   └── ManagerRoutes.java        Thêm, khóa nhân viên; xem và giao lại cuộc chat
+│   └── ManagerRoutes.java        Thêm, khóa nhân viên; xem và giao lại cuộc chat; giám sát mạng
 │
 ├── middlewares/                  CHẶN TRƯỚC KHI VÀO
 │   ├── Auth.java                 Khách, nhân viên hay quản lý? Không đúng thì chặn
@@ -64,7 +64,8 @@ Backend/
 │   ├── ChatController.java
 │   ├── NoteController.java
 │   ├── ShiftController.java
-│   └── ManagerController.java
+│   ├── ManagerController.java
+│   └── MonitorController.java    Quản lý mở, đóng mục Mạng
 │
 ├── services/                     NGHIỆP VỤ, phần quan trọng nhất
 │   ├── AuthService.java          Đăng nhập chung mọi vai trò, khách đăng ký; vào lại bằng token
@@ -77,24 +78,27 @@ Backend/
 │   ├── HistoryService.java       Khách xem lại các cuộc chat cũ của mình
 │   ├── SessionService.java       Tìm và kết thúc phiên chat
 │   ├── ChatService.java          Gửi tin, chống trùng tin
+│   ├── SeenService.java          Đã xem tới tin nào
 │   ├── TransferService.java      Chuyển khách sang người khác, phòng khác
 │   ├── RatingService.java        Chấm sao
 │   ├── NoteService.java          Lời nhắn khi không có ai trực
 │   ├── ManagerService.java       Việc của quản lý: thêm, khóa nhân viên, xem và giao lại cuộc chat
 │   ├── ShiftService.java         Ca trực: tạm nghỉ, nhận khách lại
+│   ├── MonitorService.java       Mỗi giây chụp số liệu mạng, gửi cho quản lý đang xem
 │   ├── NotifyService.java        Đẩy tin xuống trình duyệt của đúng người
 │   ├── ViewService.java          Chọn dữ liệu mỗi người được thấy
 │   └── RestoreService.java       Bật lại server thì xếp lại hàng đợi như cũ
 │
 ├── models/                       GIỮ VÀ LƯU DỮ LIỆU
-│   ├── Database.java             Mở dữ liệu, ghi file, giữ ổ khóa chung
-│   ├── AgentModel.java           Nhân viên, quản lý → data/agents.json
-│   ├── CustomerModel.java        Tài khoản khách    → data/customers.json
-│   ├── DepartmentModel.java      Phòng ban          → data/departments.json
-│   ├── SessionModel.java         Phiên chat         → data/sessions/<id>.json
-│   ├── NoteModel.java            Lời nhắn           → data/notes.json
-│   ├── RatingModel.java          Đánh giá           → data/ratings.log
-│   └── QueueModel.java           Hàng đợi, chỉ nằm trong RAM
+│   ├── Database.java             Đọc, ghi data/db.json, giữ ổ khóa chung
+│   ├── AgentModel.java           Nhân viên, quản lý → bảng agents
+│   ├── CustomerModel.java        Tài khoản khách    → bảng customers
+│   ├── DepartmentModel.java      Phòng ban          → bảng departments
+│   ├── SessionModel.java         Phiên chat         → bảng sessions
+│   ├── NoteModel.java            Lời nhắn           → bảng notes
+│   ├── RatingModel.java          Đánh giá           → bảng ratings
+│   ├── QueueModel.java           Hàng đợi, chỉ nằm trong RAM
+│   └── OldFiles.java             Gom dữ liệu bản cũ (nhiều file) vào db.json, chỉ chạy một lần
 │
 ├── entities/                     MỘT DÒNG DỮ LIỆU GỒM NHỮNG GÌ
 │   ├── Agent.java                Nhân viên: tên, mật khẩu đã băm, vai trò, phòng
@@ -111,6 +115,7 @@ Backend/
 │   ├── Jobs.java                 Đồng hồ gọi ba việc bên dưới
 │   ├── AgentTimeoutJob.java      Nhân viên rớt mạng quá 30 giây: trả khách về hàng
 │   ├── CustomerTimeoutJob.java   Khách chờ mà vắng quá 3 phút: loại khỏi hàng
+│   ├── MonitorJob.java           Đồng hồ riêng cho giám sát mạng, không chờ ổ khóa chung
 │   └── IdleChatJob.java          Cuộc chat im lặng quá 15 phút: tự đóng
 │
 ├── configs/
@@ -142,6 +147,9 @@ Backend/
     ├── HttpResponse.java         Trả lời HTTP
     ├── StaticFiles.java          Gửi file giao diện (như express.static)
     ├── WebSocketHandshake.java   Bắt tay, đổi từ HTTP sang WebSocket
+    ├── NetStats.java             Số liệu cả server: kết nối, frame, byte
+    ├── ConnectionStats.java      Số liệu một kết nối, đo RTT
+    ├── FrameRecord.java          Một dòng nhật ký frame
     ├── WebSocketConnection.java  Một kết nối đang mở: đọc và gửi tin
     └── WebSocketFrame.java       Đóng gói một tin để gửi đi
 ```

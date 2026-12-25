@@ -54,7 +54,7 @@ export default function AgentChatPane({ session, onAsk }) {
   return (
     <ChatPane title={customerName} subtitle={closed || session.issue} leading={leading} actions={actions}>
       <Notice connected={connected} text={notice} />
-      <MessageList messages={session.messages} pending={outbox.filter((item) => item.sid === id)} mine="agent" note={session.note} typingName={session.typing ? customerName : null} closed={Boolean(closed)} />
+      <MessageList messages={session.messages} pending={outbox.filter((item) => item.sid === id)} mine="agent" note={session.note} typingName={session.typing ? customerName : null} closed={Boolean(closed)} seenUpTo={session.seenByCustomer} />
       {!closed && <Composer value={drafts[id] ?? ''} label={`Nhắn cho ${customerName}`} onChange={(text) => chat.setDraft(id, text)} onSend={(text) => chat.send(id, text)} />}
     </ChatPane>
   );

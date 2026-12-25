@@ -41,7 +41,7 @@ final class StaticFiles {
         }
 
         // CHỐNG PATH TRAVERSAL: chuẩn hoá đường dẫn rồi kiểm tra vẫn nằm trong thư mục giao diện
-        // (chặn "/../data/agents.json", "%2e%2e/", "\..\" và symlink trỏ ra ngoài)
+        // (chặn "/../data/db.json", "%2e%2e/", "\..\" và symlink trỏ ra ngoài)
         if (!path.startsWith("/") || path.indexOf('\0') >= 0 || path.contains("\\")) {
             HttpResponse.text(out, 400, "Bad Request", "Đường dẫn không hợp lệ");
             return;

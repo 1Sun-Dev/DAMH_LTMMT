@@ -2,16 +2,13 @@ package models;
 
 import entities.Department;
 import utils.Json;
-import utils.JsonFile;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bảng phòng ban, file departments.json. Thêm phòng thì sửa file đó, không sửa code. */
+/** Bảng departments trong db.json. Thêm phòng thì tắt server, thêm một dòng vào bảng đó rồi bật lại, không sửa code. */
 public final class DepartmentModel {
     private static final String[][] DEFAULTS = {
         {"tu-van", "Tư vấn"},
@@ -43,24 +40,21 @@ public final class DepartmentModel {
         return findAll().get(0);
     }
 
-    static void load(Path dir) throws IOException {
+    static void load(Object rows) throws IOException {
         departments.clear();
-        Path file = dir.resolve("departments.json");
-
-        if (Files.exists(file)) {
-            readFile(file);
-        } else {
+        if (rows == null) {
             createDefaults();
-            JsonFile.save(file, toJson());
+        } else {
+            readRows(rows);
         }
 
         if (departments.isEmpty()) {
-            throw new IOException("departments.json phải có ít nhất một phòng ban");
+            throw new IOException("Bảng departments phải có ít nhất một phòng ban");
         }
     }
 
-    private static void readFile(Path file) throws IOException {
-        for (Map<String, Object> row : Json.rows(JsonFile.read(file))) {
+    private static void readRows(Object rows) {
+        for (Map<String, Object> row : Json.rows(rows)) {
             String id = Json.str(row, "id");
             String name = Json.str(row, "name");
             add(id, name);
@@ -80,7 +74,7 @@ public final class DepartmentModel {
         departments.put(id, department);
     }
 
-    private static List<Object> toJson() {
+    static List<Object> toJson() {
         List<Object> rows = new ArrayList<>();
         for (Department department : findAll()) {
             Map<String, Object> row = Json.obj("id", department.id, "name", department.name);

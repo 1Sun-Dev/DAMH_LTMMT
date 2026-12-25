@@ -1,4 +1,4 @@
-import { ChatBubbleLeftRightIcon, EnvelopeIcon, QueueListIcon, UsersIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftRightIcon, EnvelopeIcon, QueueListIcon, SignalIcon, UsersIcon } from '@heroicons/react/24/outline';
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
 
@@ -7,6 +7,7 @@ import Notice from '~/components/common/notice';
 import { useDocumentTitle } from '~/hooks/useDocumentTitle';
 import ChatLayout from '~/layouts/chatLayout';
 import ChatMonitor from '~/pages/agent/components/managerDesk/chatMonitor';
+import NetworkPanel from '~/pages/agent/components/managerDesk/networkPanel';
 import QueueBoard from '~/pages/agent/components/managerDesk/queueBoard';
 import StaffPanel from '~/pages/agent/components/managerDesk/staffPanel';
 import NavRail from '~/pages/agent/components/navRail';
@@ -15,7 +16,7 @@ import { groupByDepartment } from '~/pages/agent/helpers';
 import { useChat } from '~/services/chatContext';
 import { selectAgent } from '~/store/slices/agentSlice';
 
-/** Bàn của quản lý: xem hàng đợi mọi phòng, cuộc chat đang diễn ra, nhân viên và điểm sao, lời nhắn. Quản lý không nhận khách. */
+/** Bàn của quản lý: xem hàng đợi mọi phòng, cuộc chat đang diễn ra, nhân viên và điểm sao, lời nhắn, số liệu mạng. Quản lý không nhận khách. */
 export default function ManagerDesk() {
   useDocumentTitle('Quản lý hỗ trợ');
   const { queue, agents, notes, departments, me, maxSessions, connected, notice, createdAgent, watched } = useSelector(selectAgent);
@@ -27,6 +28,7 @@ export default function ManagerDesk() {
     { id: 'chats', label: 'Cuộc chat', Icon: ChatBubbleLeftRightIcon },
     { id: 'staff', label: 'Nhân viên', Icon: UsersIcon },
     { id: 'notes', label: 'Lời nhắn', Icon: EnvelopeIcon, badge: notes.length, badgeLabel: 'lời nhắn chưa xử lý' },
+    { id: 'network', label: 'Mạng', Icon: SignalIcon },
   ];
 
   // Rời mục Cuộc chat thì thôi xem, để server không gửi tin nhắn không ai đọc
@@ -61,6 +63,7 @@ export default function ManagerDesk() {
             {tab === 'queues' && <QueueBoard rooms={groupByDepartment(departments, queue, agents)} />}
             {tab === 'staff' && <StaffPanel key={createdAgent} agents={agents} departments={departments} max={maxSessions} onCreate={chat.createAgent} onLock={changeLock} />}
             {tab === 'notes' && <NoteList title="Cần liên hệ lại" notes={notes} departments={departments} onDone={chat.finishNote} />}
+            {tab === 'network' && <NetworkPanel />}
           </div>
         </main>
       )}

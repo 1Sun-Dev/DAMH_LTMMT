@@ -26,6 +26,7 @@ public final class Errors {
 
     public static final String MESSAGE_EMPTY = "Tin nhắn trống";
     public static final String MESSAGE_TOO_LONG = "Tin nhắn quá dài (tối đa 2000 ký tự)";
+    public static final String SEEN_INVALID = "Mã tin đã xem không hợp lệ";
     public static final String SESSION_ENDED = "Phiên đã kết thúc";
 
     public static final String RECEIVER_INVALID = "Nhân viên nhận không hợp lệ";

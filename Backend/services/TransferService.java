@@ -37,7 +37,7 @@ public final class TransferService {
         to.lastActiveAt = System.currentTimeMillis();
         session.agent = to.username;
         session.department = to.department;
-        SessionModel.save(session);
+        SessionModel.save();
 
         NotifyService.sessionRemoved(from, session, textForSender + to.name);
         NotifyService.sessionStart(session, "Được chuyển từ " + from.name);

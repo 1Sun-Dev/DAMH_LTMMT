@@ -72,7 +72,7 @@ public final class ChatService {
         if (cid != null) {
             session.cids.add(cid);
         }
-        SessionModel.save(session);
+        SessionModel.save();
         NotifyService.message(session, message);
     }
 }

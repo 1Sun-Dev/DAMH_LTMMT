@@ -55,6 +55,11 @@ public final class NotifyService {
         emit(session.customerConn, "typing", "sessionId", session.id, "typing", typing);
     }
 
+    /** Nhân viên đã đọc: khách thấy chữ "Đã xem". */
+    public static void agentSeen(Session session) {
+        emit(session.customerConn, "seen", "sessionId", session.id, "upTo", session.seenByAgent);
+    }
+
     /** Báo cho các khách của nhân viên này biết nhân viên đang online hay không. */
     public static void agentPresence(Agent agent) {
         for (String sessionId : agent.sessionIds) {
@@ -72,6 +77,11 @@ public final class NotifyService {
 
     public static void customerTyping(Session session, boolean typing) {
         emit(agentConn(session), "typing", "sessionId", session.id, "typing", typing);
+    }
+
+    /** Khách đã đọc: nhân viên thấy chữ "Đã xem". */
+    public static void customerSeen(Session session) {
+        emit(agentConn(session), "seen", "sessionId", session.id, "upTo", session.seenByCustomer);
     }
 
     public static void customerPresence(Session session) {

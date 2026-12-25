@@ -1,5 +1,6 @@
 out/
 out-test/
+out-loadtest/
 data/
 *.class
 frontend/node_modules/

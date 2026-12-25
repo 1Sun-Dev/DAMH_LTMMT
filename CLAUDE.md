@@ -1,6 +1,6 @@
 # Chat hỗ trợ khách hàng – đồ án Lập trình mạng
 
-Khách vào web, chọn phòng ban, chờ tới lượt rồi chat với nhân viên. Server viết bằng **Java thuần** (tự viết HTTP, WebSocket), dữ liệu lưu file JSON. Giao diện là React.
+Khách vào web, chọn phòng ban, chờ tới lượt rồi chat với nhân viên. Server viết bằng **Java thuần** (tự viết HTTP, WebSocket), dữ liệu lưu một file `data/db.json`. Giao diện là React.
 
 Đây là đồ án để vấn đáp: sếp phải tự giải thích được code cho thầy. **Dễ hiểu quan trọng hơn ngắn gọn hay thông minh.**
 
@@ -49,11 +49,12 @@ net → express → routes → middlewares → controllers → services → mode
 - `controllers/` đọc `req`, chuẩn hóa dữ liệu bằng `Input`, gọi service, trả `res`. Không gọi `req.text(...)` rồi đưa thẳng cho service.
 - Service nhận dữ liệu đã sạch, chỉ kiểm tra nghiệp vụ (trùng tên, đúng quyền, phiên còn mở).
 - `services/` quyết định nghiệp vụ, không đọc hay ghi file.
-- `models/` là chỗ duy nhất giữ và lưu dữ liệu.
+- `models/` là chỗ duy nhất giữ và lưu dữ liệu. Mọi bảng nằm trong một file `data/db.json`; muốn sửa tay thì tắt server trước.
 - `express/` là phần tự viết thay thư viện Express, `net/` là phần mạng. Thêm chức năng thì không cần sửa hai thư mục này.
 
 **Thêm một chức năng:**
 1. Thêm một dòng trong `routes/`: `router.on("ten_lenh", Auth::staff, XController::ham)`.
+   Ghi luôn quyền của lệnh đó vào test 29 và bảng phân quyền trong `README.md`.
 2. Viết hàm ở controller, rồi ở service.
 3. Thêm test. Cập nhật giao thức trong `README.md` và bảng luồng trong `docs/luongDi.md`. Có file mới thì thêm vào `docs/architecture.md`.
 
@@ -69,7 +70,7 @@ net → express → routes → middlewares → controllers → services → mode
 
 ## Vai trò và quyền
 
-- 3 role: khách, nhân viên, quản lý. Ai cũng phải đăng nhập; mọi vai trò dùng chung trang `/login`, server tự nhận ra vai trò; khách tự đăng ký ở đó. Tên đăng nhập không trùng giữa khách và nhân viên. Phòng ban **không phải** role, chỉ là hàng đợi riêng, danh sách ở `data/departments.json`.
+- 3 role: khách, nhân viên, quản lý. Ai cũng phải đăng nhập; mọi vai trò dùng chung trang `/login`, server tự nhận ra vai trò; khách tự đăng ký ở đó. Tên đăng nhập không trùng giữa khách và nhân viên. Phòng ban **không phải** role, chỉ là hàng đợi riêng, danh sách ở bảng `departments` trong `data/db.json`.
 - Role lấy từ tài khoản lưu ở server, không bao giờ tin role hay `sessionId` do trình duyệt tự khai.
 - Quyền kiểm tra ở `middlewares/Auth`, dữ liệu được xem lọc ở `ViewService`. Ẩn nút trên giao diện không tính là phân quyền.
 

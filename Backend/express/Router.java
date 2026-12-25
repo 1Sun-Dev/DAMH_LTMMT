@@ -10,6 +10,7 @@ import utils.Json;
 import utils.Log;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Nhận tin từ mạng, nhìn trường "type" rồi gọi đúng controller. Giống Router bên Express.
@@ -44,6 +45,11 @@ public final class Router implements WebSocketConnection.Handler {
         route.controller = controller;
         route.locked = locked;
         routes.put(type, route);
+    }
+
+    /** Tên mọi lệnh đã khai báo. Test dùng để chắc chắn lệnh nào cũng có phân quyền. */
+    public Set<String> types() {
+        return routes.keySet();
     }
 
     @Override

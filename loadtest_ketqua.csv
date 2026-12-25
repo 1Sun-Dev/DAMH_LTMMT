@@ -1,0 +1,12 @@
+# Thử tải hệ thống chat - 2026-12-25 19:11:56
+# CPU: AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD | 16 luồng phần cứng
+# RAM: không rõ
+# Hệ điều hành: Windows 11 10.0 (amd64)
+# Java: OpenJDK 64-Bit Server VM 17.0.21.1 | heap tối đa client: 3890 MB
+# Ghi chú: client và server chạy CÙNG MỘT MÁY (server ở tiến trình JVM riêng, kết nối qua localhost);
+#          độ trễ đo được không gồm độ trễ mạng thật và hai bên tranh CPU với nhau.
+ket_noi,nhan_vien,khach,giay,tin_moi_khach_moi_giay,da_gui,da_nhan,mat,loi,tin_moi_giay,tb_ms,p50_ms,p95_ms,p99_ms
+50,13,37,10,1.0,740,740,0,0,74.0,0.635,0.585,1.231,1.739
+100,25,75,10,1.0,1500,1500,0,0,150.0,0.429,0.394,0.766,1.261
+200,50,150,10,1.0,3002,3002,0,0,300.2,0.442,0.337,0.771,3.777
+400,100,300,10,1.0,5999,5999,0,0,599.9,0.502,0.355,0.774,5.617

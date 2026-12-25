@@ -1,6 +1,7 @@
 import { ChatSocket } from '~/services/chatSocket';
 import { makeNotifier } from '~/services/noticeTimer';
 import { makeResender, newCid } from '~/services/outbox';
+import { makeSeenReporter } from '~/services/seenReporter';
 import { makeTypingNotifier } from '~/services/typingNotifier';
 import { customerActions as actions, getViewedSession, selectCustomer } from '~/store/slices/customerSlice';
 import { CUSTOMER_OPEN_CHAT, CUSTOMER_OUTBOX, CUSTOMER_TOKEN } from '~/utils/storageKeys';
@@ -26,6 +27,7 @@ export function createCustomerChat(store) {
   const unsubscribe = store.subscribe(() => {
     const { view, sessions, outbox } = getState();
     localStorage.setItem(CUSTOMER_OUTBOX, JSON.stringify(outbox));
+    seen.report();
     if (view === 'loading') return; // chưa biết server còn giữ cuộc chat hay không
     if (sessions.some(isOpen)) localStorage.setItem(CUSTOMER_OPEN_CHAT, '1');
     else localStorage.removeItem(CUSTOMER_OPEN_CHAT);
@@ -37,7 +39,10 @@ export function createCustomerChat(store) {
       if (token) socket.send({ type: 'resume', token });
       else if (getState().view !== 'auth') dispatch(actions.authShown());
     },
-    close: () => dispatch(actions.disconnected()),
+    close() {
+      seen.pause();
+      dispatch(actions.disconnected());
+    },
     message: (message) => handlers[message.type]?.(message),
   });
 
@@ -47,6 +52,11 @@ export function createCustomerChat(store) {
     return outbox.filter((item) => sessions.some((session) => session.id === item.sid && isOpen(session)));
   }, sendMessage);
   const getCurrent = () => getViewedSession(getState());
+  const getOpenSession = () => {
+    const session = getCurrent();
+    return session && isOpen(session) ? session : null;
+  };
+  const seen = makeSeenReporter(getOpenSession, 'customer', (sessionId, upTo) => socket.send({ type: 'seen', sessionId, upTo }));
   const typing = makeTypingNotifier((on) => {
     const session = getCurrent();
     if (session?.status === 'active') socket.send({ type: 'typing', sessionId: session.id, typing: on });
@@ -91,6 +101,7 @@ export function createCustomerChat(store) {
     customer_ok(message) {
       token = message.token;
       localStorage.setItem(CUSTOMER_TOKEN, token);
+      seen.resume();
       const openIds = message.openSessions.map((session) => session.id);
       dispatch(actions.signedIn({ account: { username: message.username, name: message.name }, openIds, hasSession: message.hasSession }));
       askDepartments();
@@ -118,6 +129,7 @@ export function createCustomerChat(store) {
     status: ({ type: _type, sessionId, ...changes }) => changeSession(sessionId, changes),
     message: (message) => dispatch(actions.messageReceived({ sid: message.sessionId, message: message.message })),
     typing: (message) => showTyping(message.sessionId, message.typing),
+    seen: (message) => changeSession(message.sessionId, { seenByAgent: message.upTo }),
     presence: (message) => changeSession(message.sessionId, { agentOnline: message.online }),
     rated: (message) => changeSession(message.sessionId, { rating: message.stars }),
     rate_limited(message) {
@@ -145,6 +157,7 @@ export function createCustomerChat(store) {
     stop() {
       clearInterval(departmentsTimer);
       typing.stop();
+      seen.stop();
       resender.stop();
       unsubscribe();
       socket.stop();

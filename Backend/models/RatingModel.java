@@ -1,14 +1,14 @@
 package models;
 
 import entities.Session;
-import utils.JsonFile;
-import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
-/** Bảng đánh giá, file ratings.log, mỗi dòng một đánh giá. */
+/** Bảng ratings trong db.json: mỗi lần khách chấm sao là thêm một dòng. */
 public final class RatingModel {
-    private static Path file;
+    private static final List<Object> ratings = new ArrayList<>();
 
     private RatingModel() {}
 
@@ -20,10 +20,18 @@ public final class RatingModel {
         row.put("stars", session.rating);
         row.put("comment", session.ratingComment);
         row.put("ts", System.currentTimeMillis());
-        JsonFile.append(file, row);
+        ratings.add(row);
+        Database.save();
     }
 
-    static void load(Path dir) {
-        file = dir.resolve("ratings.log");
+    static void load(Object rows) {
+        ratings.clear();
+        if (rows != null) {
+            ratings.addAll((List<?>) rows);
+        }
+    }
+
+    static List<Object> toJson() {
+        return ratings;
     }
 }

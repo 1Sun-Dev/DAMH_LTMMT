@@ -4,7 +4,7 @@ import net.WebSocketConnection;
 
 /** Tài khoản của khách. */
 public final class Customer {
-    // Lưu xuống file customers.json
+    // Lưu ở bảng customers
     public String username;
     public String name;
     public String passwordHash;

@@ -31,5 +31,11 @@ public final class Config {
     /** Bị từ chối quá số này mà vẫn gửi thì ngắt kết nối. */
     public static int maxRejected = 50;
 
+    /** Bao lâu gửi PING một lần, để đo RTT và phát hiện kết nối đã chết. */
+    public static long pingMs = 5 * SECOND;
+
+    /** Dữ liệu đổi thì chờ bấy lâu rồi mới ghi db.json, để nhiều thay đổi gần nhau chỉ tốn một lần ghi. */
+    public static long saveDelayMs = 300;
+
     private Config() {}
 }

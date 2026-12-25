@@ -15,6 +15,7 @@ export const initialState = {
   notes: [], // lời nhắn chưa xử lý
   activeChats: [], // quản lý: mọi cuộc chat đang diễn ra [{sessionId, name, issue, department, agent, agentName, agentOnline}]
   watched: null, // quản lý: cuộc chat đang mở xem, có đủ tin nhắn
+  network: null, // quản lý: số liệu mạng mới nhất, chỉ có khi đang mở mục Mạng
   createdAgent: '', // nhân viên quản lý vừa thêm xong
   loginReason: '', // vì sao phải đăng nhập lại, trang /login hiện câu này
   notice: '',
@@ -27,6 +28,9 @@ function countUnanswered(messages) {
   const chat = messages.filter((message) => message.from !== 'system');
   return chat.length - 1 - chat.findLastIndex((message) => message.from === 'agent');
 }
+
+/** Số tin khách nhắn mà nhân viên chưa xem, để tải lại trang vẫn còn số chưa đọc. */
+const countUnseen = ({ messages, seenByAgent = 0 }) => messages.filter((message) => message.from === 'customer' && message.id > seenByAgent).length;
 
 const findSession = (state, sid) => state.sessions.find((session) => session.id === sid);
 
@@ -54,6 +58,7 @@ const agentSlice = createSlice({
       state.sessions = [...open, ...closed];
       state.outbox = state.outbox.filter((item) => openIds.has(item.sid) && !received.has(item.cid));
       if (!findSession(state, state.current)) state.current = (payload.autoOpen && open[0]?.id) || null;
+      open.forEach((session) => { session.unread = session.id === state.current ? 0 : countUnseen(session); });
     },
     sessionStarted(state, { payload }) {
       const session = toSession(payload.session, payload.note);
@@ -107,6 +112,10 @@ const agentSlice = createSlice({
     /** payload = null là thôi xem. */
     chatWatched(state, { payload }) {
       state.watched = payload;
+    },
+    /** payload = null là thôi xem. */
+    networkLoaded(state, { payload }) {
+      state.network = payload;
     },
     agentCreated(state, { payload }) {
       state.createdAgent = payload;

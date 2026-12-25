@@ -9,7 +9,7 @@ Server viết bằng Java nhưng xếp thư mục giống ScholarGo. Biết Expr
 | `middlewares/` | Kiểm tra vai trò, chống gửi quá nhanh | `middlewares/` |
 | `controllers/` | Đọc và làm sạch `req`, gọi service, trả `res` | `controllers/` |
 | `services/` | Nghiệp vụ | `services/` |
-| `models/` | Tìm, thêm, lưu dữ liệu (RAM + file JSON) | `models/` |
+| `models/` | Tìm, thêm, lưu dữ liệu (RAM + `data/db.json`) | `models/` |
 | `entities/` | Một dòng dữ liệu có những cột nào | bảng trong database |
 | `jobs/` | Việc chạy mỗi giây | `jobs/` |
 | `configs/`, `constants/`, `utils/` | Con số chỉnh được, câu báo lỗi, hàm phụ | như tên |
@@ -25,11 +25,11 @@ Mở `routes/`, tìm tên lệnh, rồi đi theo từng hàm. Ví dụ khách b�
 ```
 Trình duyệt gửi {type: "msg", text: "xin chào"}
   → express/Router.onText            đọc JSON, tìm route tên "msg"
-  → routes/ChatRoutes                router.on("msg", Auth::signedIn, ChatController::sendMessage)
-  → middlewares/Auth.signedIn        đã đăng nhập chưa?
+  → routes/ChatRoutes                router.on("msg", Auth::chatMember, ChatController::sendMessage)
+  → middlewares/Auth.chatMember      có phải khách hoặc nhân viên không?
   → controllers/ChatController       lấy text, cid từ req, Input kiểm tra độ dài
   → services/ChatService.sendMessage phiên còn mở không, chống trùng, thêm tin
-      → models/SessionModel.save     lưu xuống file
+      → models/SessionModel.save     hẹn ghi db.json
       → services/NotifyService       gửi tin cho khách và nhân viên
 ```
 
@@ -44,6 +44,7 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Khách gửi tin đầu tiên của phiên mới | `customer_join` | `CustomerController.join` | `CustomerService.join` → `QueueService.assignWaiting` |
 | Vào trang chat sau khi đăng nhập, mở lại trang, có mạng lại | `resume` | `AuthController.resume` | `AuthService.resume` → `ConnectionService.connectAgent` / `connectCustomer` |
 | Gửi tin | `msg` | `ChatController.sendMessage` | `ChatService.sendMessage` |
+| Đọc tin (hiện "Đã xem") | `seen` | `ChatController.seen` | `SeenService.markSeen` → `NotifyService.agentSeen` / `customerSeen` |
 | Chuyển khách | `transfer` | `ChatController.transfer` | `TransferService.toAgent` / `toDepartment` |
 | Nhân viên tạm nghỉ, nhận khách lại | `set_paused` | `ShiftController.setPaused` | `ShiftService.setPaused` → `QueueService.assignWaiting` |
 | Khách đổi phòng khi đang chat | không gửi lệnh đóng | — | Giao diện chỉ đổi phòng đang xem. Mỗi phòng một phiên, `SessionModel.findOpen` tìm mọi phiên đang mở |
@@ -56,6 +57,7 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Quản lý mở xem cuộc chat | `chat_watch` | `ManagerController.watchChat` | `ManagerService.watchChat` → `NotifyService.chatView` |
 | Quản lý thôi xem | `chat_unwatch` | `ManagerController.unwatchChat` | `ManagerService.unwatchChat` |
 | Quản lý giao khách | `chat_assign` | `ManagerController.assignChat` | `ManagerService.assignChat` → `TransferService.toAgentByManager` |
+| Quản lý mở, đóng mục Mạng | `monitor_start`, `monitor_stop` | `MonitorController` | `MonitorService.start` / `stop`; `MonitorJob` gửi số liệu mỗi giây |
 
 Ba việc không ai bấm, `jobs/` tự chạy mỗi giây:
 

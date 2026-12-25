@@ -69,6 +69,8 @@ public final class ViewService {
         view.put("id", session.id);
         view.put("name", session.customerName);
         view.put("issue", session.issue);
+        view.put("seenByAgent", session.seenByAgent);
+        view.put("seenByCustomer", session.seenByCustomer);
         view.put("messages", session.messages);
         return view;
     }
@@ -104,6 +106,8 @@ public final class ViewService {
         view.put("department", session.department);
         view.put("createdAt", session.createdAt);
         view.put("customerOnline", session.customerConn != null);
+        view.put("seenByAgent", session.seenByAgent);
+        view.put("seenByCustomer", session.seenByCustomer);
         view.put("messages", session.messages);
         return view;
     }

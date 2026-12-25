@@ -2,20 +2,15 @@ package models;
 
 import entities.Note;
 import utils.Json;
-import utils.JsonFile;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bảng lời nhắn của khách, file notes.json. */
+/** Bảng lời nhắn của khách: bảng notes trong db.json. */
 public final class NoteModel {
     /** mã lời nhắn -> lời nhắn */
     private static final Map<String, Note> notes = new LinkedHashMap<>();
-    private static Path file;
 
     private NoteModel() {}
 
@@ -39,21 +34,24 @@ public final class NoteModel {
     }
 
     public static void save() {
+        Database.save();
+    }
+
+    static List<Object> toJson() {
         List<Object> rows = new ArrayList<>();
         for (Note note : notes.values()) {
             rows.add(toJson(note));
         }
-        JsonFile.save(file, rows);
+        return rows;
     }
 
-    static void load(Path dir) throws IOException {
+    static void load(Object rows) {
         notes.clear();
-        file = dir.resolve("notes.json");
-        if (!Files.exists(file)) {
+        if (rows == null) {
             return;
         }
 
-        for (Map<String, Object> row : Json.rows(JsonFile.read(file))) {
+        for (Map<String, Object> row : Json.rows(rows)) {
             add(fromJson(row));
         }
     }

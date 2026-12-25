@@ -4,12 +4,7 @@ import entities.EndReason;
 import entities.Session;
 import entities.SessionStatus;
 import utils.Json;
-import utils.JsonFile;
-import utils.Log;
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -17,11 +12,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bảng phiên chat, mỗi phiên một file sessions/<id>.json. */
+/** Bảng sessions trong db.json: mỗi phiên chat một dòng, tin nhắn nằm luôn trong dòng đó. */
 public final class SessionModel {
     /** mã phiên -> phiên */
     private static final Map<String, Session> sessions = new HashMap<>();
-    private static Path folder;
 
     private SessionModel() {}
 
@@ -62,31 +56,34 @@ public final class SessionModel {
         sessions.put(session.id, session);
     }
 
-    public static void save(Session session) {
-        Path file = folder.resolve(session.id + ".json");
-        JsonFile.save(file, toJson(session));
+    public static void save() {
+        Database.save();
     }
 
-    static void load(Path dir) throws IOException {
-        sessions.clear();
-        folder = dir.resolve("sessions");
-        Files.createDirectories(folder);
+    static List<Object> toJson() {
+        List<Object> rows = new ArrayList<>();
+        for (Session session : sessions.values()) {
+            rows.add(toJson(session));
+        }
+        return rows;
+    }
 
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*.json")) {
-            for (Path file : files) {
-                loadOne(file);
-            }
+    static void load(Object rows) throws IOException {
+        sessions.clear();
+        if (rows == null) {
+            return;
+        }
+        for (Map<String, Object> row : Json.rows(rows)) {
+            loadOne(row);
         }
     }
 
-    /** Một file hỏng thì bỏ qua, không làm server không khởi động được. */
-    private static void loadOne(Path file) {
+    /** Dòng sai thì dừng hẳn: bỏ qua rồi chạy tiếp là lần ghi sau sẽ xóa mất dòng đó. */
+    private static void loadOne(Map<String, Object> row) throws IOException {
         try {
-            Map<String, Object> row = Json.asObject(JsonFile.read(file));
-            Session session = fromJson(row);
-            add(session);
-        } catch (Exception e) {
-            Log.warn("Bỏ qua file hỏng " + file.getFileName() + ": " + e.getMessage());
+            add(fromJson(row));
+        } catch (RuntimeException e) {
+            throw new IOException("Phiên chat " + Json.str(row, "id") + " bị sai dữ liệu: " + e.getMessage());
         }
     }
 
@@ -104,6 +101,8 @@ public final class SessionModel {
         row.put("endedAt", session.endedAt);
         row.put("rating", session.rating);
         row.put("ratingComment", session.ratingComment);
+        row.put("seenByCustomer", session.seenByCustomer);
+        row.put("seenByAgent", session.seenByAgent);
         row.put("messages", session.messages);
         return row;
     }
@@ -121,7 +120,9 @@ public final class SessionModel {
         session.rating = (int) Json.num(row, "rating", 0);
         session.ratingComment = Json.str(row, "ratingComment");
 
-        // Hai trường dưới file cũ có thể chưa có
+        // Các trường dưới file cũ có thể chưa có
+        session.seenByCustomer = Json.num(row, "seenByCustomer", 0);
+        session.seenByAgent = Json.num(row, "seenByAgent", 0);
         session.department = readDepartment(row);
         session.endReason = readEndReason(row, session.status);
 

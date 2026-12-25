@@ -9,9 +9,10 @@ final class ChatRoutes {
     private ChatRoutes() {}
 
     static void register(Router router) {
-        router.on("msg", Auth::signedIn, ChatController::sendMessage);
-        router.on("typing", Auth::signedIn, ChatController::typing);
-        router.on("end_session", Auth::signedIn, ChatController::end);
+        router.on("msg", Auth::chatMember, ChatController::sendMessage);
+        router.on("typing", Auth::chatMember, ChatController::typing);
+        router.on("seen", Auth::chatMember, ChatController::seen);
+        router.on("end_session", Auth::chatMember, ChatController::end);
         router.on("transfer", Auth::agent, ChatController::transfer);
     }
 }

@@ -50,3 +50,10 @@ test('quản lý xem chat: tin mới vào cuộc đang xem, tin trùng và tin c
   assert.deepEqual(state.watched.messages.map((item) => item.id), [1, 2]);
   assert.equal(reducer(state, actions.chatWatched(null)).watched, null);
 });
+
+test('tải lại trang: khách không mở vẫn còn số tin chưa xem, khách đang mở thì không', () => {
+  const messages = [message(1), message(2, 'agent'), message(3), message(4)];
+  const sessions = [{ ...session('a', messages), seenByAgent: 1 }, { ...session('b', messages), seenByAgent: 1 }];
+  const state = run(actions.loggedIn({ me: {}, maxSessions: 3, autoOpen: true, sessions }));
+  assert.deepEqual(state.sessions.map((item) => item.unread), [0, 2]);
+});

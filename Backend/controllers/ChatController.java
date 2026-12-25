@@ -4,6 +4,7 @@ import entities.Session;
 import express.Request;
 import express.Response;
 import services.ChatService;
+import services.SeenService;
 import services.SessionService;
 import services.TransferService;
 
@@ -23,6 +24,13 @@ public final class ChatController {
         boolean typing = req.bool("typing");
         Session session = SessionService.findForUser(req.user, sessionId);
         ChatService.typing(req.user, session, typing);
+    }
+
+    public static void seen(Request req, Response res) {
+        String sessionId = Input.id(req, "sessionId");
+        long upTo = req.number("upTo");
+        Session session = SessionService.findForUser(req.user, sessionId);
+        SeenService.markSeen(req.user, session, upTo);
     }
 
     public static void end(Request req, Response res) {

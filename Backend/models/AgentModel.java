@@ -3,19 +3,15 @@ package models;
 import entities.Agent;
 import entities.Role;
 import utils.Json;
-import utils.JsonFile;
 import utils.Log;
 import utils.PasswordUtil;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bảng tài khoản nhân viên và quản lý, file agents.json. */
+/** Bảng tài khoản nhân viên và quản lý: bảng agents trong db.json. */
 public final class AgentModel {
     /** username, tên, mật khẩu, phòng ban. Phải đổi trước khi chạy thật. */
     private static final String[][] DEMO_AGENTS = {
@@ -31,7 +27,6 @@ public final class AgentModel {
     private static final Map<String, Agent> agents = new LinkedHashMap<>();
     /** token -> tài khoản đang đăng nhập */
     private static final Map<String, Agent> agentsByToken = new HashMap<>();
-    private static Path file;
 
     private AgentModel() {}
 
@@ -68,33 +63,35 @@ public final class AgentModel {
     }
 
     public static void save() {
+        Database.save();
+    }
+
+    static List<Object> toJson() {
         List<Object> rows = new ArrayList<>();
         for (Agent agent : findAll()) {
             rows.add(toJson(agent));
         }
-        JsonFile.save(file, rows);
+        return rows;
     }
 
-    static void load(Path dir) throws IOException {
+    static void load(Object rows) {
         agents.clear();
         agentsByToken.clear();
-        file = dir.resolve("agents.json");
 
         boolean hasRole = false;
-        if (Files.exists(file)) {
-            hasRole = readFile();
+        if (rows != null) {
+            hasRole = readRows(rows);
         }
-        // Chưa có file, hoặc file từ bản chưa có role: thêm tài khoản demo để có quản lý mà đăng nhập
+        // Chạy lần đầu, hoặc dữ liệu từ bản chưa có role: thêm tài khoản demo để có quản lý mà đăng nhập
         if (!hasRole) {
             createDemo();
-            save();
         }
     }
 
-    /** Trả về false nếu là file cũ, chưa có cột role. */
-    private static boolean readFile() throws IOException {
+    /** Trả về false nếu là dữ liệu cũ, chưa có cột role. */
+    private static boolean readRows(Object rows) {
         boolean hasRole = false;
-        for (Map<String, Object> row : Json.rows(JsonFile.read(file))) {
+        for (Map<String, Object> row : Json.rows(rows)) {
             String role = Json.str(row, "role");
             if (role != null) {
                 hasRole = true;

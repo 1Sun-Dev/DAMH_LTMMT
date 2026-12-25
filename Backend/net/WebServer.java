@@ -1,5 +1,6 @@
 package net;
 
+import configs.Config;
 import utils.Log;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -25,7 +26,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class WebServer {
     private static final int MAX_CONNECTIONS = 500;
-    private static final long PING_INTERVAL_MS = 10_000;
     private static final long DEAD_AFTER_MS = 30_000;
 
     private final int requestedPort;
@@ -76,7 +76,7 @@ public final class WebServer {
                     c.ping();
                 }
             }
-        }, PING_INTERVAL_MS, PING_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        }, Config.pingMs, Config.pingMs, TimeUnit.MILLISECONDS);
     }
 
     public int getPort() {
@@ -184,10 +184,12 @@ public final class WebServer {
         WebSocketConnection ws = new WebSocketConnection(s, in, out, wsHandler);
         Log.info("Có kết nối mới từ máy " + ws.ip);
         connections.add(ws);
+        NetStats.opened(ws);
         try {
             ws.run(); // chặn trên luồng này tới khi kết nối đóng
         } finally {
             connections.remove(ws);
+            NetStats.closed(ws);
         }
     }
 }

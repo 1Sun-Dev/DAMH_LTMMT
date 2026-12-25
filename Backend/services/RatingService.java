@@ -18,7 +18,7 @@ public final class RatingService {
 
         session.rating = stars;
         session.ratingComment = comment;
-        SessionModel.save(session);
+        SessionModel.save();
         RatingModel.add(session);
 
         addToAgent(session);

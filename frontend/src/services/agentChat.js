@@ -1,6 +1,7 @@
 import { ChatSocket } from '~/services/chatSocket';
 import { makeNotifier } from '~/services/noticeTimer';
 import { makeResender, newCid } from '~/services/outbox';
+import { makeSeenReporter } from '~/services/seenReporter';
 import { makeTypingNotifier } from '~/services/typingNotifier';
 import { agentActions as actions, selectAgent } from '~/store/slices/agentSlice';
 import { AGENT_OUTBOX, AGENT_TOKEN } from '~/utils/storageKeys';
@@ -17,9 +18,13 @@ export function createAgentChat(store) {
   const getState = () => selectAgent(store.getState());
   let token = sessionStorage.getItem(AGENT_TOKEN);
   let creating = null; // tên đăng nhập đang chờ server tạo
+  let monitoring = false; // quản lý đang mở mục Mạng
   const typingTimers = new Map();
 
-  const unsubscribe = store.subscribe(() => sessionStorage.setItem(AGENT_OUTBOX, JSON.stringify(getState().outbox)));
+  const unsubscribe = store.subscribe(() => {
+    sessionStorage.setItem(AGENT_OUTBOX, JSON.stringify(getState().outbox));
+    seen.report();
+  });
 
   const socket = new ChatSocket({
     open() {
@@ -27,7 +32,10 @@ export function createAgentChat(store) {
       if (token) socket.send({ type: 'resume', token });
       else if (getState().view !== 'login') dispatch(actions.loginShown());
     },
-    close: () => dispatch(actions.disconnected()),
+    close() {
+      seen.pause();
+      dispatch(actions.disconnected());
+    },
     message: (message) => handlers[message.type]?.(message),
   });
 
@@ -38,6 +46,11 @@ export function createAgentChat(store) {
     const { current } = getState();
     if (isOpenSession(current)) socket.send({ type: 'typing', sessionId: current, typing: on });
   });
+  const getOpenSession = () => {
+    const { sessions, current } = getState();
+    return sessions.find((session) => session.id === current && !session.closed);
+  };
+  const seen = makeSeenReporter(getOpenSession, 'agent', (sessionId, upTo) => socket.send({ type: 'seen', sessionId, upTo }));
   const notify = makeNotifier((text) => dispatch(actions.noticeChanged(text)));
   const changeSession = (sid, changes) => dispatch(actions.sessionChanged({ sid, changes }));
 
@@ -61,12 +74,14 @@ export function createAgentChat(store) {
     login_ok(message) {
       token = message.token;
       sessionStorage.setItem(AGENT_TOKEN, token);
+      seen.resume();
       const { username, name, role, department, departments, maxSessions, sessions } = message;
       dispatch(actions.loggedIn({ me: { username, name, role, department }, departments, maxSessions, sessions, autoOpen: canAutoOpen() }));
       resender.flush();
-      // Server quên cuộc quản lý đang xem mỗi khi nối lại, nên phải xin xem lại
+      // Server quên những gì quản lý đang xem mỗi khi nối lại, nên phải xin xem lại
       const { watched } = getState();
       if (watched) socket.send({ type: 'chat_watch', sessionId: watched.id });
+      if (monitoring) socket.send({ type: 'monitor_start' });
     },
     resume_failed() {
       forget();
@@ -79,6 +94,7 @@ export function createAgentChat(store) {
     session_start: ({ session, note }) => dispatch(actions.sessionStarted({ session, note, autoOpen: canAutoOpen() })),
     message: (message) => dispatch(actions.messageReceived({ sid: message.sessionId, message: message.message })),
     typing: (message) => showTyping(message.sessionId, message.typing),
+    seen: (message) => changeSession(message.sessionId, { seenByCustomer: message.upTo }),
     presence: (message) => changeSession(message.sessionId, { customerOnline: message.online }),
     session_ended: (message) => changeSession(message.sessionId, { closed: `Phiên đã kết thúc bởi ${message.by}`, typing: false }),
     session_removed: (message) => changeSession(message.sessionId, { closed: message.reason, typing: false }),
@@ -87,6 +103,9 @@ export function createAgentChat(store) {
     notes: (message) => dispatch(actions.notesLoaded(message.items)),
     active_chats: (message) => dispatch(actions.activeChatsLoaded(message.items)),
     chat_view: (message) => dispatch(actions.chatWatched(message.session)),
+    monitor(message) {
+      if (monitoring) dispatch(actions.networkLoaded(message));
+    },
     agent_saved({ username }) {
       if (username !== creating) return;
       creating = null;
@@ -105,6 +124,7 @@ export function createAgentChat(store) {
     /** Rời trang: ngừng gửi lại, ngừng ghi outbox. Token vẫn giữ nên quay lại là vào đúng phiên. */
     stop() {
       typing.stop();
+      seen.stop();
       resender.stop();
       unsubscribe();
       socket.stop();
@@ -138,6 +158,15 @@ export function createAgentChat(store) {
     stopWatching() {
       dispatch(actions.chatWatched(null));
       socket.send({ type: 'chat_unwatch' });
+    },
+    startMonitor() {
+      monitoring = true;
+      socket.send({ type: 'monitor_start' }); // đang mất mạng thì login_ok sẽ gửi
+    },
+    stopMonitor() {
+      monitoring = false;
+      dispatch(actions.networkLoaded(null));
+      socket.send({ type: 'monitor_stop' });
     },
     assignChat: (sid, to) => command({ type: 'chat_assign', sessionId: sid, to }),
     closeSession: (sid) => dispatch(actions.sessionClosed(sid)),

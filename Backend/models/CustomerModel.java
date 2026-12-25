@@ -1,19 +1,15 @@
 package models;
 
 import entities.Customer;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import utils.Json;
-import utils.JsonFile;
 import utils.PasswordUtil;
 
-/** Bảng tài khoản khách, file customers.json. */
+/** Bảng tài khoản khách: bảng customers trong db.json. */
 public final class CustomerModel {
     /** username, tên, mật khẩu. Phải đổi trước khi chạy thật. */
     private static final String[][] DEMO_CUSTOMERS = {
@@ -25,7 +21,6 @@ public final class CustomerModel {
     private static final Map<String, Customer> customers = new LinkedHashMap<>();
     /** token -> tài khoản đang đăng nhập */
     private static final Map<String, Customer> customersByToken = new HashMap<>();
-    private static Path file;
 
     private CustomerModel() {}
 
@@ -56,25 +51,27 @@ public final class CustomerModel {
     }
 
     public static void save() {
+        Database.save();
+    }
+
+    static List<Object> toJson() {
         List<Object> rows = new ArrayList<>();
         for (Customer customer : customers.values()) {
             rows.add(toJson(customer));
         }
-        JsonFile.save(file, rows);
+        return rows;
     }
 
-    static void load(Path dir) throws IOException {
+    static void load(Object rows) {
         customers.clear();
         customersByToken.clear();
-        file = dir.resolve("customers.json");
         // Chạy lần đầu: tạo sẵn khách demo để khỏi phải đăng ký lúc trình bày
-        if (!Files.exists(file)) {
+        if (rows == null) {
             createDemo();
-            save();
             return;
         }
 
-        for (Map<String, Object> row : Json.rows(JsonFile.read(file))) {
+        for (Map<String, Object> row : Json.rows(rows)) {
             fromJson(row);
         }
     }

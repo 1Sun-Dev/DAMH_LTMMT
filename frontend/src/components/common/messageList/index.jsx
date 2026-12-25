@@ -1,3 +1,4 @@
+import { getReceipt } from '~/components/common/messageList/getReceipt';
 import MessageBubble from '~/components/common/messageList/messageBubble';
 import { useStickToBottom } from '~/components/common/messageList/useStickToBottom';
 import { formatDateTime } from '~/utils/formatDateTime';
@@ -7,12 +8,13 @@ function SystemLine({ children }) {
   return <p className="my-1 max-w-prose self-center text-center text-tiny text-fg-muted">{children}</p>;
 }
 
-function Messages({ messages, mine }) {
+function Messages({ messages, mine, receipt }) {
   return messages.map((message, index) => {
     if (message.from === 'system') return <SystemLine key={message.id}>{message.text}</SystemLine>;
     const previous = messages[index - 1];
     const first = previous?.from !== message.from || previous?.name !== message.name;
-    return <MessageBubble key={message.id} text={message.text} time={formatTime(message.ts)} name={message.name} own={message.from === mine} first={first} />;
+    const time = message.id === receipt?.id ? `${formatTime(message.ts)} · ${receipt.label}` : formatTime(message.ts);
+    return <MessageBubble key={message.id} text={message.text} time={time} name={message.name} own={message.from === mine} first={first} />;
   });
 }
 
@@ -29,9 +31,10 @@ function PastSession({ session, mine }) {
 /**
  * Danh sách tin. React tự escape nội dung nên không bị XSS.
  * mine = 'customer' | 'agent': phía của người đang xem. pending = tin trong outbox chưa được xác nhận.
+ * seenUpTo = bên kia đã đọc tới tin số mấy.
  * past = các cuộc chat cũ, vẽ phía trên cuộc hiện tại.
  */
-export default function MessageList({ messages, pending, mine, note, typingName, closed, past = [] }) {
+export default function MessageList({ messages, pending, mine, note, typingName, closed, seenUpTo, past = [] }) {
   const lastId = messages[messages.length - 1]?.id;
   const { box, onScroll } = useStickToBottom(`${past.length}|${lastId}|${typingName}|${closed}`, pending.length);
 
@@ -40,7 +43,7 @@ export default function MessageList({ messages, pending, mine, note, typingName,
       <div className="mt-auto" />
       {past.map((session) => <PastSession key={session.id} session={session} mine={mine} />)}
       {note && <SystemLine>{note}</SystemLine>}
-      <Messages messages={messages} mine={mine} />
+      <Messages messages={messages} mine={mine} receipt={getReceipt(messages, mine, seenUpTo)} />
       {pending.map((item) => (
         <MessageBubble key={item.cid} text={item.text} time={closed ? 'chưa gửi được' : 'đang gửi'} own pending />
       ))}

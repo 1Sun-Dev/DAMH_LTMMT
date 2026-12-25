@@ -50,7 +50,7 @@ export default function CustomerChat({ session }) {
         <DepartmentList value={session.department} onSelect={choose} className="auto-cols-max grid-flow-col overflow-x-auto border-b border-line p-2 md:hidden" />
         {session.status === 'waiting' && <QueueTicket position={session.position} departmentName={session.departmentName} />}
         {session.status === 'waiting' && <NotePanel key={`note-${session.id}`} departmentName={session.departmentName} departmentOnline={session.deptOnline} />}
-        <MessageList key={`messages-${session.id}`} past={past} messages={session.messages} pending={pending} mine="customer" typingName={active && session.typing ? title : null} closed={ended} />
+        <MessageList key={`messages-${session.id}`} past={past} messages={session.messages} pending={pending} mine="customer" typingName={active && session.typing ? title : null} closed={ended} seenUpTo={session.seenByAgent} />
         {ended && hasMetAgent(session) && <RatingForm key={`rating-${session.id}`} rating={session.rating} />}
         {ended && !hasMetAgent(session) && <EndedPanel />}
         {!ended && <Composer value={drafts[session.department] ?? ''} label="Nhập tin nhắn" onChange={(text) => chat.setDraft(session.department, text)} onSend={chat.send} />}

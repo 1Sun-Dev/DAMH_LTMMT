@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Một tài khoản đăng nhập: nhân viên hoặc quản lý. */
 public final class Agent {
-    // Lưu xuống file agents.json
+    // Lưu ở bảng agents
     public String username;
     public String name;
     public String passwordHash;

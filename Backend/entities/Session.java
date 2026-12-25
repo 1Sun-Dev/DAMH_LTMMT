@@ -25,6 +25,9 @@ public final class Session {
     public long endedAt;
     public int rating;
     public String ratingComment = "";
+    /** Mỗi phía đã đọc tới tin số mấy. 0 = chưa đọc tin nào. */
+    public long seenByCustomer;
+    public long seenByAgent;
     public final List<Map<String, Object>> messages = new ArrayList<>();
 
     // Chỉ nằm trong RAM
