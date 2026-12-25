@@ -1,0 +1,163 @@
+package models;
+
+import entities.EndReason;
+import entities.Session;
+import entities.SessionStatus;
+import utils.Json;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Bảng sessions trong db.json: mỗi phiên chat một dòng, tin nhắn nằm luôn trong dòng đó. */
+public final class SessionModel {
+    /** mã phiên -> phiên */
+    private static final Map<String, Session> sessions = new HashMap<>();
+
+    private SessionModel() {}
+
+    public static List<Session> findAll() {
+        return new ArrayList<>(sessions.values());
+    }
+
+    public static Session findById(String id) {
+        return sessions.get(id);
+    }
+
+    /** Mọi cuộc chat chưa kết thúc của một khách, cũ trước mới sau. */
+    public static List<Session> findOpen(String username) {
+        List<Session> found = new ArrayList<>();
+        for (Session session : sessions.values()) {
+            if (session.status == SessionStatus.ENDED) {
+                continue;
+            }
+            if (username.equals(session.customer)) {
+                found.add(session);
+            }
+        }
+        found.sort(Comparator.comparingLong(session -> session.createdAt));
+        return found;
+    }
+
+    /** Cuộc chat đang mở của khách ở một phòng. Mỗi phòng nhiều nhất một cuộc, không có thì trả null. */
+    public static Session findOpenIn(String username, String department) {
+        for (Session session : findOpen(username)) {
+            if (department.equals(session.department)) {
+                return session;
+            }
+        }
+        return null;
+    }
+
+    public static void add(Session session) {
+        sessions.put(session.id, session);
+    }
+
+    public static void save() {
+        Database.save();
+    }
+
+    static List<Object> toJson() {
+        List<Object> rows = new ArrayList<>();
+        for (Session session : sessions.values()) {
+            rows.add(toJson(session));
+        }
+        return rows;
+    }
+
+    static void load(Object rows) throws IOException {
+        sessions.clear();
+        if (rows == null) {
+            return;
+        }
+        for (Map<String, Object> row : Json.rows(rows)) {
+            loadOne(row);
+        }
+    }
+
+    /** Dòng sai thì dừng hẳn: bỏ qua rồi chạy tiếp là lần ghi sau sẽ xóa mất dòng đó. */
+    private static void loadOne(Map<String, Object> row) throws IOException {
+        try {
+            add(fromJson(row));
+        } catch (RuntimeException e) {
+            throw new IOException("Phiên chat " + Json.str(row, "id") + " bị sai dữ liệu: " + e.getMessage());
+        }
+    }
+
+    private static Map<String, Object> toJson(Session session) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", session.id);
+        row.put("customer", session.customer);
+        row.put("customerName", session.customerName);
+        row.put("issue", session.issue);
+        row.put("department", session.department);
+        row.put("agent", session.agent);
+        row.put("status", session.status.name());
+        row.put("endReason", session.endReason == null ? null : session.endReason.name());
+        row.put("createdAt", session.createdAt);
+        row.put("endedAt", session.endedAt);
+        row.put("rating", session.rating);
+        row.put("ratingComment", session.ratingComment);
+        row.put("seenByCustomer", session.seenByCustomer);
+        row.put("seenByAgent", session.seenByAgent);
+        row.put("messages", session.messages);
+        return row;
+    }
+
+    private static Session fromJson(Map<String, Object> row) {
+        Session session = new Session();
+        session.id = Json.str(row, "id");
+        session.customer = Json.str(row, "customer");
+        session.customerName = Json.str(row, "customerName");
+        session.issue = Json.str(row, "issue");
+        session.agent = Json.str(row, "agent");
+        session.status = SessionStatus.valueOf(Json.str(row, "status"));
+        session.createdAt = Json.num(row, "createdAt", 0);
+        session.endedAt = Json.num(row, "endedAt", 0);
+        session.rating = (int) Json.num(row, "rating", 0);
+        session.ratingComment = Json.str(row, "ratingComment");
+
+        // Các trường dưới file cũ có thể chưa có
+        session.seenByCustomer = Json.num(row, "seenByCustomer", 0);
+        session.seenByAgent = Json.num(row, "seenByAgent", 0);
+        session.department = readDepartment(row);
+        session.endReason = readEndReason(row, session.status);
+
+        for (Map<String, Object> message : Json.rows(row.get("messages"))) {
+            addMessage(session, message);
+        }
+        return session;
+    }
+
+    private static void addMessage(Session session, Map<String, Object> message) {
+        session.messages.add(message);
+        session.lastMessageId = Json.num(message, "id", 0);
+
+        String cid = Json.str(message, "cid");
+        if (cid != null) {
+            session.cids.add(cid);
+        }
+    }
+
+    private static String readDepartment(Map<String, Object> row) {
+        String department = Json.str(row, "department");
+        if (DepartmentModel.exists(department)) {
+            return department;
+        }
+        return DepartmentModel.findDefault().id;
+    }
+
+    private static EndReason readEndReason(Map<String, Object> row, SessionStatus status) {
+        if (status != SessionStatus.ENDED) {
+            return null;
+        }
+        String reason = Json.str(row, "endReason");
+        if (reason == null) {
+            return EndReason.ENDED;
+        }
+        return EndReason.valueOf(reason);
+    }
+}

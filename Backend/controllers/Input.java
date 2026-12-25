@@ -1,0 +1,132 @@
+package controllers;
+
+import constants.AppError;
+import constants.Errors;
+import constants.Limits;
+import express.Request;
+import java.text.Normalizer;
+import java.util.Locale;
+
+/**
+ * Chuẩn hóa dữ liệu người dùng gửi lên, trước khi đưa cho service. Giống bước validate bằng Joi/Zod bên Express.
+ * Service nhận được gì từ đây thì dữ liệu đó đã sạch, chỉ còn phải lo nghiệp vụ.
+ */
+final class Input {
+    private static final String USERNAME_PATTERN = "[a-z0-9_.]{3,30}";
+    /** Ký tự điều khiển không nhìn thấy được, trừ xuống dòng và tab. */
+    private static final String HIDDEN_CHARS = "[\\p{Cntrl}&&[^\\n\\t]]";
+
+    private Input() {}
+
+    /** Chữ một dòng, bắt buộc: "  Lan   Anh " -> "Lan Anh". */
+    static String line(Request req, String key, int max, String error) {
+        String text = clean(req.text(key));
+        text = text.replaceAll("\\s+", " ");
+        checkRequired(text, error);
+        checkLength(text, max, error);
+        return text;
+    }
+
+    /** Chữ nhiều dòng, bắt buộc. Giữ nguyên chỗ xuống dòng. */
+    static String paragraph(Request req, String key, int max, String error) {
+        String text = clean(req.text(key));
+        checkRequired(text, error);
+        checkLength(text, max, error);
+        return text;
+    }
+
+    /** Chữ không bắt buộc. Thiếu thì là chuỗi rỗng, dài quá thì cắt bớt. */
+    static String optional(Request req, String key, int max) {
+        String text = clean(req.text(key));
+        if (text.length() <= max) {
+            return text;
+        }
+        return text.substring(0, max);
+    }
+
+    /** Tin nhắn: trống và quá dài là hai câu báo lỗi khác nhau. */
+    static String message(Request req, String key) {
+        String text = clean(req.text(key));
+        checkRequired(text, Errors.MESSAGE_EMPTY);
+        checkLength(text, Limits.MESSAGE, Errors.MESSAGE_TOO_LONG);
+        return text;
+    }
+
+    /** Mã do hệ thống sinh ra (phòng ban, phiên, tin nhắn). Thiếu hoặc dài bất thường thì coi như không có. */
+    static String id(Request req, String key) {
+        String id = req.text(key);
+        if (id == null) {
+            return null;
+        }
+        id = id.trim();
+        if (id.isEmpty() || id.length() > Limits.ID) {
+            return null;
+        }
+        return id;
+    }
+
+    /** Tên đăng nhập có sẵn: " NV1 " -> "nv1". */
+    static String username(Request req, String key) {
+        String username = clean(req.text(key));
+        return username.toLowerCase(Locale.ROOT);
+    }
+
+    /** Tên đăng nhập sắp tạo, phải đúng mẫu. */
+    static String newUsername(Request req, String key) {
+        String username = username(req, key);
+        if (!username.matches(USERNAME_PATTERN)) {
+            throw new AppError(Errors.USERNAME_INVALID);
+        }
+        return username;
+    }
+
+    /** Mật khẩu để đăng nhập. Không cắt khoảng trắng, vì đó có thể là một phần của mật khẩu. */
+    static String password(Request req, String key) {
+        String password = req.text(key);
+        if (password == null || password.length() > Limits.PASSWORD_MAX) {
+            return "";
+        }
+        return password;
+    }
+
+    /** Mật khẩu sắp tạo, phải đủ dài. */
+    static String newPassword(Request req, String key) {
+        String password = password(req, key);
+        if (password.length() < Limits.PASSWORD_MIN) {
+            throw new AppError(Errors.PASSWORD_INVALID);
+        }
+        return password;
+    }
+
+    static int stars(Request req, String key) {
+        long stars = req.number(key);
+        if (stars < 1 || stars > 5) {
+            throw new AppError(Errors.STARS_INVALID);
+        }
+        return (int) stars;
+    }
+
+    /** Bỏ ký tự ẩn và khoảng trắng hai đầu. Thiếu thì là chuỗi rỗng. */
+    private static String clean(String input) {
+        if (input == null) {
+            return "";
+        }
+        // Chữ "ế" có thể được gõ thành 1 ký tự hoặc 2 ký tự ghép lại, đưa hết về 1 kiểu
+        String text = Normalizer.normalize(input, Normalizer.Form.NFC);
+        text = text.replace("\r\n", "\n");
+        text = text.replaceAll(HIDDEN_CHARS, "");
+        return text.trim();
+    }
+
+    private static void checkRequired(String text, String error) {
+        if (text.isEmpty()) {
+            throw new AppError(error);
+        }
+    }
+
+    private static void checkLength(String text, int max, String error) {
+        if (text.length() > max) {
+            throw new AppError(error);
+        }
+    }
+}

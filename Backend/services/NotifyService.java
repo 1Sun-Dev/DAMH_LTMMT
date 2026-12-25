@@ -1,0 +1,214 @@
+package services;
+
+import entities.Agent;
+import entities.Customer;
+import entities.Department;
+import entities.Role;
+import entities.Session;
+import entities.SessionStatus;
+import models.AgentModel;
+import models.DepartmentModel;
+import models.QueueModel;
+import models.SessionModel;
+import net.WebSocketConnection;
+import utils.Json;
+import java.util.List;
+import java.util.Map;
+
+/** Server chủ động gửi tin xuống client. Giống socket.emit(...) bên Socket.IO. */
+public final class NotifyService {
+    private NotifyService() {}
+
+    // ----- Gửi cho khách -----
+
+    /**
+     * Đăng nhập xong. hasSession = true thì ngay sau đó có các tin "state", mỗi tin chở một cuộc chat.
+     * openSessions giúp trình duyệt bỏ những cuộc đã bị đóng trong lúc mất mạng.
+     */
+    public static void customerOk(Customer customer, boolean hasSession, List<Session> open) {
+        emit(customer.conn, "customer_ok",
+            "token", customer.token,
+            "username", customer.username,
+            "name", customer.name,
+            "hasSession", hasSession,
+            "openSessions", ViewService.openSessions(open)
+        );
+    }
+
+    public static void joined(Session session) {
+        Map<String, Object> view = ViewService.sessionForCustomer(session);
+        emit(session.customerConn, "joined", "session", view);
+    }
+
+    public static void sessionState(Session session) {
+        Map<String, Object> view = ViewService.sessionForCustomer(session);
+        emit(session.customerConn, "state", "session", view);
+    }
+
+    public static void status(Session session) {
+        Map<String, Object> view = ViewService.status(session);
+        view.put("sessionId", session.id);
+        emitObject(session.customerConn, "status", view);
+    }
+
+    public static void agentTyping(Session session, boolean typing) {
+        emit(session.customerConn, "typing", "sessionId", session.id, "typing", typing);
+    }
+
+    /** Nhân viên đã đọc: khách thấy chữ "Đã xem". */
+    public static void agentSeen(Session session) {
+        emit(session.customerConn, "seen", "sessionId", session.id, "upTo", session.seenByAgent);
+    }
+
+    /** Báo cho các khách của nhân viên này biết nhân viên đang online hay không. */
+    public static void agentPresence(Agent agent) {
+        for (String sessionId : agent.sessionIds) {
+            Session session = SessionModel.findById(sessionId);
+            emit(session.customerConn, "presence", "sessionId", session.id, "online", agent.online);
+        }
+    }
+
+    // ----- Gửi cho nhân viên phụ trách -----
+
+    public static void sessionStart(Session session, String note) {
+        Map<String, Object> view = ViewService.sessionForAgent(session);
+        emit(agentConn(session), "session_start", "session", view, "note", note);
+    }
+
+    public static void customerTyping(Session session, boolean typing) {
+        emit(agentConn(session), "typing", "sessionId", session.id, "typing", typing);
+    }
+
+    /** Khách đã đọc: nhân viên thấy chữ "Đã xem". */
+    public static void customerSeen(Session session) {
+        emit(agentConn(session), "seen", "sessionId", session.id, "upTo", session.seenByCustomer);
+    }
+
+    public static void customerPresence(Session session) {
+        boolean online = session.customerConn != null;
+        emit(agentConn(session), "presence", "sessionId", session.id, "online", online);
+    }
+
+    public static void sessionRemoved(Agent agent, Session session, String reason) {
+        emit(agent.conn, "session_removed", "sessionId", session.id, "reason", reason);
+    }
+
+    public static void sessionEnded(Agent agent, Session session, String closedBy) {
+        emit(agent.conn, "session_ended", "sessionId", session.id, "by", closedBy);
+    }
+
+    // ----- Gửi cho cả hai phía -----
+
+    public static void message(Session session, Map<String, Object> message) {
+        emit(session.customerConn, "message", "sessionId", session.id, "message", message);
+        emit(agentConn(session), "message", "sessionId", session.id, "message", message);
+        messageToWatchers(session, message);
+    }
+
+    /** Quản lý nào đang mở xem cuộc chat này thì cũng nhận tin mới. */
+    private static void messageToWatchers(Session session, Map<String, Object> message) {
+        for (Agent agent : AgentModel.findAll()) {
+            if (session.id.equals(agent.watchingId)) {
+                emit(agent.conn, "message", "sessionId", session.id, "message", message);
+            }
+        }
+    }
+
+    // ----- Gửi cho quản lý -----
+
+    /** Danh sách cuộc chat đang diễn ra. Nhân viên không được nhận tin này. */
+    public static void activeChats() {
+        List<Object> items = ViewService.activeChats();
+        for (Agent agent : AgentModel.findAll()) {
+            if (agent.role == Role.MANAGER) {
+                emit(agent.conn, "active_chats", "items", items);
+            }
+        }
+    }
+
+    public static void chatView(Agent manager, Session session) {
+        Map<String, Object> view = ViewService.sessionForAgent(session);
+        emit(manager.conn, "chat_view", "session", view);
+    }
+
+    // ----- Gửi cho nhân viên, quản lý -----
+
+    public static void loginOk(Agent agent) {
+        emitObject(agent.conn, "login_ok", ViewService.login(agent));
+    }
+
+    /** Đúng mật khẩu. Trang đăng nhập cất token rồi chuyển sang trang của vai trò này. */
+    public static void signedIn(WebSocketConnection conn, Role role, String token) {
+        emit(conn, "signed_in", "role", role.name().toLowerCase(), "token", token);
+    }
+
+    public static void loginError(WebSocketConnection conn, String text) {
+        emit(conn, "login_error", "message", text);
+    }
+
+    public static void loggedOut(WebSocketConnection conn, String text) {
+        emit(conn, "logged_out", "message", text);
+    }
+
+    public static void error(WebSocketConnection conn, String text) {
+        emit(conn, "error", "message", text);
+    }
+
+    /** Hàng đợi vừa đổi: báo số thứ tự mới cho khách, báo danh sách mới cho nhân viên. */
+    public static void queues() {
+        for (Department department : DepartmentModel.findAll()) {
+            for (String sessionId : QueueModel.findByDepartment(department.id)) {
+                status(SessionModel.findById(sessionId));
+            }
+        }
+        for (Agent agent : AgentModel.findAll()) {
+            if (agent.online) {
+                emit(agent.conn, "queue", "items", ViewService.queue(agent));
+            }
+        }
+    }
+
+    public static void agents() {
+        for (Agent agent : AgentModel.findAll()) {
+            if (agent.online) {
+                emit(agent.conn, "agents", "agents", ViewService.agents(agent));
+            }
+        }
+    }
+
+    public static void notes(Agent agent) {
+        emit(agent.conn, "notes", "items", ViewService.notes(agent));
+    }
+
+    public static void allNotes() {
+        for (Agent agent : AgentModel.findAll()) {
+            if (agent.online) {
+                notes(agent);
+            }
+        }
+    }
+
+    // ----- Hàm phụ -----
+
+    private static WebSocketConnection agentConn(Session session) {
+        if (session.status != SessionStatus.ACTIVE) {
+            return null;
+        }
+        return AgentModel.findByUsername(session.agent).conn;
+    }
+
+    /** emit(conn, "typing", "typing", true) -> gửi {type: "typing", typing: true} */
+    private static void emit(WebSocketConnection conn, String type, Object... fields) {
+        emitObject(conn, type, Json.obj(fields));
+    }
+
+    /** Người đó đang offline thì conn là null, bỏ qua. */
+    private static void emitObject(WebSocketConnection conn, String type, Map<String, Object> fields) {
+        if (conn == null) {
+            return;
+        }
+        Map<String, Object> event = Json.obj("type", type);
+        event.putAll(fields);
+        conn.send(Json.stringify(event));
+    }
+}

@@ -1,0 +1,61 @@
+import { ArrowLeftIcon } from '@heroicons/react/24/outline';
+import { useSelector } from 'react-redux';
+
+import Avatar from '~/components/common/avatar';
+import Composer from '~/components/common/composer';
+import MessageList from '~/components/common/messageList';
+import Notice from '~/components/common/notice';
+import { Button } from '~/components/ui/button';
+import { ChatPane } from '~/layouts/chatLayout';
+import TransferMenu from '~/pages/agent/components/agentChatPane/transferMenu';
+import { groupByDepartment } from '~/pages/agent/helpers';
+import { useChat } from '~/services/chatContext';
+import { selectAgent } from '~/store/slices/agentSlice';
+
+/** Khung chat với một khách. onAsk mở hộp hỏi lại. */
+export default function AgentChatPane({ session, onAsk }) {
+  const { connected, notice, agents, queue, departments, me, maxSessions, outbox, drafts } = useSelector(selectAgent);
+  const chat = useChat();
+  const { id, customerName, closed } = session;
+
+  const askEnd = () =>
+    onAsk({
+      title: `Kết thúc phiên với ${customerName}?`,
+      body: 'Khách sẽ được mời đánh giá, và chỗ trống được giao cho người chờ tiếp theo.',
+      action: 'Kết thúc',
+      onOk: () => chat.end(id),
+    });
+
+  const leading = (
+    <>
+      <Button variant="ghost" size="icon" aria-label="Về danh sách" className="md:hidden" onClick={() => chat.select(null)}>
+        <ArrowLeftIcon className="size-5" aria-hidden="true" />
+      </Button>
+      <Avatar name={customerName} online={connected && !closed && session.customerOnline} className="hidden md:grid" />
+    </>
+  );
+
+  const actions = closed ? (
+    <Button variant="outline" className="px-4" onClick={() => chat.closeSession(id)}>Đóng</Button>
+  ) : (
+    <>
+      <TransferMenu
+        colleagues={agents.filter((agent) => agent.username !== me.username)}
+        rooms={groupByDepartment(departments, queue, agents).filter((room) => room.id !== session.department)}
+        departments={departments}
+        max={maxSessions}
+        onAgent={(username) => chat.transfer(id, username)}
+        onDepartment={(departmentId) => chat.transferToDepartment(id, departmentId)}
+      />
+      <Button variant="outline" className="px-4" onClick={askEnd}>Kết thúc</Button>
+    </>
+  );
+
+  return (
+    <ChatPane title={customerName} subtitle={closed || session.issue} leading={leading} actions={actions}>
+      <Notice connected={connected} text={notice} />
+      <MessageList messages={session.messages} pending={outbox.filter((item) => item.sid === id)} mine="agent" note={session.note} typingName={session.typing ? customerName : null} closed={Boolean(closed)} seenUpTo={session.seenByCustomer} />
+      {!closed && <Composer value={drafts[id] ?? ''} label={`Nhắn cho ${customerName}`} onChange={(text) => chat.setDraft(id, text)} onSend={(text) => chat.send(id, text)} />}
+    </ChatPane>
+  );
+}

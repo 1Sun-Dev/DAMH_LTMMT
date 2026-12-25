@@ -1,0 +1,54 @@
+package constants;
+
+/** Mọi câu báo lỗi, gom một chỗ. */
+public final class Errors {
+    public static final String JSON_INVALID = "JSON không hợp lệ";
+    public static final String TYPE_MISSING = "Thiếu trường type";
+    public static final String TYPE_UNKNOWN = "Loại tin không hỗ trợ";
+    public static final String SERVER_ERROR = "Lỗi xử lý yêu cầu";
+    public static final String TOO_FAST = "Bạn gửi quá nhanh, vui lòng chậm lại";
+
+    public static final String NOT_SIGNED_IN = "Bạn chưa đăng nhập";
+    public static final String ALREADY_SIGNED_IN = "Bạn đã đăng nhập rồi";
+    public static final String NO_PERMISSION = "Không có quyền thực hiện lệnh này";
+    public static final String NOT_YOUR_SESSION = "Không có quyền với phiên này";
+    public static final String CHAT_NOT_ACTIVE = "Cuộc chat này không còn diễn ra";
+    public static final String NOT_YOUR_NOTE = "Không có quyền với lời nhắn này";
+
+    public static final String LOGIN_WRONG = "Sai tên đăng nhập hoặc mật khẩu";
+    public static final String ACCOUNT_DISABLED = "Tài khoản đã bị khóa. Hãy liên hệ quản lý.";
+    public static final String SIGNED_IN_ELSEWHERE = "Tài khoản đã đăng nhập ở nơi khác";
+
+    public static final String ISSUE_INVALID = "Vui lòng nhập vấn đề cần hỗ trợ (≤300 ký tự)";
+    public static final String SESSION_OPEN = "Bạn có cuộc chat chưa kết thúc ở phòng này";
+    public static final String NO_SESSION = "Bạn chưa vào cuộc chat nào";
+    public static final String DEPARTMENT_INVALID = "Phòng ban không hợp lệ";
+
+    public static final String MESSAGE_EMPTY = "Tin nhắn trống";
+    public static final String MESSAGE_TOO_LONG = "Tin nhắn quá dài (tối đa 2000 ký tự)";
+    public static final String SEEN_INVALID = "Mã tin đã xem không hợp lệ";
+    public static final String SESSION_ENDED = "Phiên đã kết thúc";
+
+    public static final String RECEIVER_INVALID = "Nhân viên nhận không hợp lệ";
+    public static final String RECEIVER_OFFLINE = "Nhân viên này đang offline";
+    public static final String RECEIVER_PAUSED = "Nhân viên này đang tạm nghỉ";
+    public static final String RECEIVER_FULL = "Nhân viên này đã đủ khách";
+    public static final String SAME_DEPARTMENT = "Khách đang ở phòng ban này rồi";
+    public static final String ALREADY_IN_DEPARTMENT = "Khách đang có cuộc chat khác ở phòng ban đó";
+    public static final String DEPARTMENT_EMPTY = "Phòng ban này chưa có ai trực";
+
+    public static final String NOT_WAITING = "Chỉ để lại lời nhắn khi đang chờ";
+    public static final String NOTE_INVALID = "Vui lòng nhập cách liên hệ (≤100 ký tự) và lời nhắn (≤1000 ký tự)";
+
+    public static final String CANNOT_RATE = "Chỉ đánh giá được sau khi phiên với nhân viên đã kết thúc";
+    public static final String ALREADY_RATED = "Bạn đã đánh giá phiên này";
+    public static final String STARS_INVALID = "Số sao phải từ 1 đến 5";
+
+    public static final String USERNAME_INVALID = "Tên đăng nhập gồm 3-30 ký tự a-z, 0-9, dấu _ hoặc dấu chấm";
+    public static final String NAME_INVALID = "Vui lòng nhập họ tên (≤50 ký tự)";
+    public static final String PASSWORD_INVALID = "Mật khẩu phải từ 8 đến 200 ký tự";
+    public static final String USERNAME_TAKEN = "Tên đăng nhập đã tồn tại";
+    public static final String AGENT_INVALID = "Không tìm thấy nhân viên này";
+
+    private Errors() {}
+}

@@ -1,0 +1,197 @@
+import { ChatSocket } from '~/services/chatSocket';
+import { makeNotifier } from '~/services/noticeTimer';
+import { makeResender, newCid } from '~/services/outbox';
+import { makeSeenReporter } from '~/services/seenReporter';
+import { makeTypingNotifier } from '~/services/typingNotifier';
+import { customerActions as actions, getViewedSession, selectCustomer } from '~/store/slices/customerSlice';
+import { CUSTOMER_OPEN_CHAT, CUSTOMER_OUTBOX, CUSTOMER_TOKEN } from '~/utils/storageKeys';
+
+/** Tình hình các phòng (ai trực, mấy người chờ) đổi liên tục nên hỏi lại đều. */
+const DEPARTMENTS_EVERY = 10000;
+
+const isOpen = (session) => session.status !== 'ended';
+
+/**
+ * Nối server với store màn khách: nhận tin thì dispatch, người dùng bấm thì gửi lệnh.
+ * Khách mở được mỗi phòng một cuộc chat, nên lệnh nào cũng kèm mã cuộc đang xem.
+ * Token nằm trong localStorage nên tải lại trang hay rớt mạng vẫn vào lại đúng phiên.
+ */
+export function createCustomerChat(store) {
+  const { dispatch } = store;
+  const getState = () => selectCustomer(store.getState());
+  let token = localStorage.getItem(CUSTOMER_TOKEN);
+  let pendingJoin = null;
+  let departmentsTimer = null;
+  const typingTimers = new Map();
+
+  const unsubscribe = store.subscribe(() => {
+    const { view, sessions, outbox } = getState();
+    localStorage.setItem(CUSTOMER_OUTBOX, JSON.stringify(outbox));
+    seen.report();
+    if (view === 'loading') return; // chưa biết server còn giữ cuộc chat hay không
+    if (sessions.some(isOpen)) localStorage.setItem(CUSTOMER_OPEN_CHAT, '1');
+    else localStorage.removeItem(CUSTOMER_OPEN_CHAT);
+  });
+
+  const socket = new ChatSocket({
+    open() {
+      dispatch(actions.connected());
+      if (token) socket.send({ type: 'resume', token });
+      else if (getState().view !== 'auth') dispatch(actions.authShown());
+    },
+    close() {
+      seen.pause();
+      dispatch(actions.disconnected());
+    },
+    message: (message) => handlers[message.type]?.(message),
+  });
+
+  const sendMessage = (item) => socket.send({ type: 'msg', sessionId: item.sid, text: item.text, cid: item.cid });
+  const resender = makeResender(() => {
+    const { sessions, outbox } = getState();
+    return outbox.filter((item) => sessions.some((session) => session.id === item.sid && isOpen(session)));
+  }, sendMessage);
+  const getCurrent = () => getViewedSession(getState());
+  const getOpenSession = () => {
+    const session = getCurrent();
+    return session && isOpen(session) ? session : null;
+  };
+  const seen = makeSeenReporter(getOpenSession, 'customer', (sessionId, upTo) => socket.send({ type: 'seen', sessionId, upTo }));
+  const typing = makeTypingNotifier((on) => {
+    const session = getCurrent();
+    if (session?.status === 'active') socket.send({ type: 'typing', sessionId: session.id, typing: on });
+  });
+  const notify = makeNotifier((text) => dispatch(actions.noticeChanged(text)));
+  const changeSession = (sid, changes) => dispatch(actions.sessionChanged({ sid, changes }));
+
+  const askDepartments = () => socket.send({ type: 'departments' });
+
+  /** Lệnh cho cuộc đang xem. Không nằm trong outbox nên mất mạng thì báo ngay thay vì im lặng. */
+  function command(message, failed) {
+    if (!socket.send({ ...message, sessionId: getCurrent()?.id })) notify(`Đang mất kết nối, ${failed}`);
+  }
+
+  function load(session) {
+    dispatch(actions.sessionLoaded(session));
+    resender.flush();
+  }
+
+  function finishJoin(department = pendingJoin.department) {
+    pendingJoin = null;
+    dispatch(actions.joined(department));
+  }
+
+  function forget(reason) {
+    token = null;
+    pendingJoin = null;
+    localStorage.removeItem(CUSTOMER_TOKEN);
+    dispatch(actions.authShown(reason));
+  }
+
+  function showTyping(sid, on) {
+    clearTimeout(typingTimers.get(sid));
+    changeSession(sid, { typing: on });
+    if (on) typingTimers.set(sid, setTimeout(() => changeSession(sid, { typing: false }), 5000));
+  }
+
+  const handlers = {
+    departments: (message) => dispatch(actions.departmentsLoaded(message.items)),
+    history: ({ department, sessions }) => dispatch(actions.historyLoaded({ department, sessions })),
+    /** Token đúng, đã vào. hasSession = true thì server gửi tiếp mỗi cuộc chat một tin "state". */
+    customer_ok(message) {
+      token = message.token;
+      localStorage.setItem(CUSTOMER_TOKEN, token);
+      seen.resume();
+      const openIds = message.openSessions.map((session) => session.id);
+      dispatch(actions.signedIn({ account: { username: message.username, name: message.name }, openIds, hasSession: message.hasSession }));
+      askDepartments();
+      if (!pendingJoin) return;
+      // Rớt mạng đúng lúc vào hàng: server đã nhận rồi thì thôi, chưa thì gửi lại
+      if (message.openSessions.some((session) => session.department === pendingJoin.department)) finishJoin();
+      else socket.send(pendingJoin);
+    },
+    joined({ session }) {
+      load(session);
+      dispatch(actions.departmentChosen(session.department));
+      finishJoin(session.department);
+    },
+    state({ session }) {
+      // Nối lại mạng: server gửi cả cuộc gần nhất dù đã xong. Khách đã đóng khung đó rồi thì đừng mở lại
+      const { view, sessions } = getState();
+      const known = sessions.some((item) => item.id === session.id);
+      if (session.status === 'ended' && view === 'ready' && !known) return;
+      load(session);
+    },
+    left: () => forget(),
+    resume_failed() {
+      forget('Phiên đăng nhập đã hết hạn. Đăng nhập lại để chat tiếp.');
+    },
+    status: ({ type: _type, sessionId, ...changes }) => changeSession(sessionId, changes),
+    message: (message) => dispatch(actions.messageReceived({ sid: message.sessionId, message: message.message })),
+    typing: (message) => showTyping(message.sessionId, message.typing),
+    seen: (message) => changeSession(message.sessionId, { seenByAgent: message.upTo }),
+    presence: (message) => changeSession(message.sessionId, { agentOnline: message.online }),
+    rated: (message) => changeSession(message.sessionId, { rating: message.stars }),
+    rate_limited(message) {
+      notify(message.message);
+      resender.later();
+    },
+    error(message) {
+      if (!pendingJoin) {
+        notify(message.message);
+        return;
+      }
+      pendingJoin = null;
+      dispatch(actions.joinFailed(message.message));
+    },
+  };
+
+  return {
+    start() {
+      socket.start();
+      departmentsTimer = setInterval(() => {
+        if (getState().account) askDepartments();
+      }, DEPARTMENTS_EVERY);
+    },
+    /** Rời trang: ngừng gửi lại, ngừng ghi outbox. Token vẫn giữ nên quay lại là vào đúng phiên. */
+    stop() {
+      clearInterval(departmentsTimer);
+      typing.stop();
+      seen.stop();
+      resender.stop();
+      unsubscribe();
+      socket.stop();
+    },
+    /** Cuộc cũ đã kết thúc: mở khung chat trống ở đúng phòng đó. */
+    startNew: () => dispatch(actions.sessionClosed(getCurrent().id)),
+    /** Chỉ đổi phòng đang xem. Cuộc chat ở phòng cũ vẫn mở, nhân viên vẫn nhắn được. */
+    chooseDepartment(department) {
+      typing.stop(); // tắt "đang gõ" ở phòng cũ trước khi sang phòng mới
+      dispatch(actions.departmentChosen(department));
+    },
+    loadHistory: (department) => socket.send({ type: 'history', department }),
+    setDraft(department, text) {
+      dispatch(actions.draftChanged({ department, text }));
+      if (getCurrent()?.status === 'active') typing.poke();
+    },
+    join(form) {
+      pendingJoin = { type: 'customer_join', ...form };
+      dispatch(actions.joinStarted());
+      socket.send(pendingJoin); // đang mất mạng thì open() sẽ gửi
+    },
+    send(text) {
+      const item = { sid: getCurrent().id, cid: newCid(), text };
+      dispatch(actions.messageQueued(item));
+      sendMessage(item);
+      typing.stop();
+    },
+    end: () => command({ type: 'end_session' }, 'chưa kết thúc được.'),
+    /** Server lưu lời nhắn rồi kết thúc phiên, màn tự đổi theo tin 'status'. */
+    leaveNote: (note) => command({ type: 'leave_note', ...note }, 'chưa gửi được lời nhắn.'),
+    rate: (stars, comment) => command({ type: 'rate', stars, comment }, 'chưa gửi được đánh giá.'),
+    /** Server thu hồi token rồi trả 'left'. Mất mạng thì vẫn xoá phía máy này. */
+    leave() {
+      if (!socket.send({ type: 'leave' })) handlers.left();
+    },
+  };
+}
