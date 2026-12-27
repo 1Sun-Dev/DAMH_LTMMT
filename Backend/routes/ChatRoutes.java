@@ -13,6 +13,7 @@ final class ChatRoutes {
         router.on("typing", Auth::chatMember, ChatController::typing);
         router.on("seen", Auth::chatMember, ChatController::seen);
         router.on("end_session", Auth::chatMember, ChatController::end);
+        router.on("queue_pick", Auth::agent, ChatController::pickWaiting);
         router.on("transfer", Auth::agent, ChatController::transfer);
     }
 }

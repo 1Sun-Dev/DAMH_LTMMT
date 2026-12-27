@@ -1,11 +1,14 @@
 package services;
 
 import configs.Config;
+import constants.AppError;
+import constants.Errors;
 import entities.Agent;
 import entities.Department;
 import entities.Role;
 import entities.Session;
 import entities.SessionStatus;
+import entities.User;
 import models.AgentModel;
 import models.DepartmentModel;
 import models.QueueModel;
@@ -26,6 +29,40 @@ public final class QueueService {
         NotifyService.queues();
         NotifyService.agents();
         NotifyService.activeChats();
+    }
+
+    /**
+     * Nhân viên tự chọn một khách đang chờ, không cần đúng thứ tự.
+     * Cố ý không xét isFull: giới hạn chỉ dành cho máy tự giao, còn đây là người ta chủ động nhận thêm.
+     * Nhờ vậy hàng đợi vẫn được xử lý mà không phải đóng cuộc chat nào.
+     */
+    public static void pick(User user, String sessionId) {
+        Agent agent = AgentModel.findByUsername(user.id);
+        Session session = SessionModel.findById(sessionId);
+        checkPick(agent, session);
+
+        assign(session, agent);
+        SessionModel.save();
+        // Người đứng sau vừa lên một bậc, nên phải báo lại hàng đợi
+        assignWaiting();
+    }
+
+    private static void checkPick(Agent agent, Session session) {
+        if (session == null) {
+            throw new AppError(Errors.NOT_IN_QUEUE);
+        }
+        if (session.status != SessionStatus.WAITING) {
+            throw new AppError(Errors.NOT_IN_QUEUE);
+        }
+        if (!session.department.equals(agent.department)) {
+            throw new AppError(Errors.NOT_YOUR_SESSION);
+        }
+        if (agent.paused) {
+            throw new AppError(Errors.YOU_ARE_PAUSED);
+        }
+        if (session.customerConn == null) {
+            throw new AppError(Errors.CUSTOMER_OFFLINE);
+        }
     }
 
     /** Phòng này có ai đang trực không. */

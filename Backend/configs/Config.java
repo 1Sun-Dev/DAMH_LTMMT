@@ -6,7 +6,7 @@ public final class Config {
     private static final long MINUTE = 60 * SECOND;
     private static final long HOUR = 60 * MINUTE;
 
-    /** Mỗi nhân viên phụ trách tối đa bao nhiêu khách. */
+    /** Máy tự giao cho mỗi nhân viên tối đa bao nhiêu khách. Nhân viên tự chọn khách đang chờ thì được vượt. */
     public static int maxSessionsPerAgent = 3;
     /** Nhân viên rớt mạng quá lâu thì khách của họ về lại hàng đợi. */
     public static long agentGraceMs = 30 * SECOND;

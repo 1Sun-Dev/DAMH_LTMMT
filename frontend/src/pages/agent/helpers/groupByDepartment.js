@@ -1,13 +1,20 @@
+import { addCustomerRooms } from './addCustomerRooms';
 import { isOnDuty } from './getAgentStatus';
 
-/** Gộp hàng đợi và nhân viên theo phòng, để quản lý nhìn từng phòng một. */
-export function groupByDepartment(departments, queue, agents) {
+/**
+ * Gộp khách và nhân viên theo phòng, để quản lý nhìn từng phòng một. activeChats chỉ quản lý mới có.
+ * Mỗi phòng một khách chỉ có một cuộc đang mở, nên số cuộc trong phòng cũng là số khách.
+ */
+export function groupByDepartment(departments, queue, agents, activeChats = []) {
+  const chats = addCustomerRooms([...queue, ...activeChats]);
   return departments.map(({ id, name }) => {
     const staff = agents.filter((agent) => agent.department === id && !agent.disabled);
+    const inRoom = chats.filter((chat) => chat.department === id);
     return {
       id,
       name,
-      waiting: queue.filter((item) => item.department === id),
+      waiting: inRoom.filter((chat) => !chat.agent), // chưa có ai nhận
+      active: inRoom.filter((chat) => chat.agent),
       staffCount: staff.length,
       onDutyCount: staff.filter(isOnDuty).length,
     };

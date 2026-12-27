@@ -6,7 +6,7 @@ import { getNoteError } from '~/pages/customer/helpers';
 import { useChat } from '~/services/chatContext';
 
 /** Không chờ được thì để lại cách liên hệ rồi rời hàng. Gửi xong server kết thúc phiên nên khung này tự mất. */
-export default function NotePanel({ departmentName, departmentOnline }) {
+export default function NotePanel({ departmentOnline }) {
   const chat = useChat();
   const [open, setOpen] = useState(false);
   const [contact, setContact] = useState('');
@@ -28,7 +28,7 @@ export default function NotePanel({ departmentName, departmentOnline }) {
   if (!open) {
     return (
       <section className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <p className="min-w-0 text-ui">{departmentOnline ? 'Không chờ được?' : `Phòng ${departmentName} chưa có ai trực lúc này.`}</p>
+        <p className="min-w-0 text-ui">Bạn đang bận? Để lại số, chúng tôi sẽ liên hệ lại.</p>
         <Button variant={departmentOnline ? 'outline' : 'default'} className="px-4" onClick={() => setOpen(true)}>Để lại lời nhắn</Button>
       </section>
     );

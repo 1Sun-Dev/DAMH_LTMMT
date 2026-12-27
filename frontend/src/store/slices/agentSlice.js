@@ -13,7 +13,7 @@ export const initialState = {
   queue: [],
   agents: [],
   notes: [], // lời nhắn chưa xử lý
-  activeChats: [], // quản lý: mọi cuộc chat đang diễn ra [{sessionId, name, issue, department, agent, agentName, agentOnline}]
+  activeChats: [], // quản lý: mọi cuộc chat đang diễn ra [{sessionId, customer, name, issue, department, agent, agentName, agentOnline}]
   watched: null, // quản lý: cuộc chat đang mở xem, có đủ tin nhắn
   network: null, // quản lý: số liệu mạng mới nhất, chỉ có khi đang mở mục Mạng
   createdAgent: '', // nhân viên quản lý vừa thêm xong

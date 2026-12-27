@@ -4,6 +4,7 @@ import entities.Session;
 import express.Request;
 import express.Response;
 import services.ChatService;
+import services.QueueService;
 import services.SeenService;
 import services.SessionService;
 import services.TransferService;
@@ -37,6 +38,12 @@ public final class ChatController {
         String sessionId = Input.id(req, "sessionId");
         Session session = SessionService.findForUser(req.user, sessionId);
         SessionService.end(req.user, session);
+    }
+
+    /** Nhân viên tự chọn một khách trong hàng đợi. */
+    public static void pickWaiting(Request req, Response res) {
+        String sessionId = Input.id(req, "sessionId");
+        QueueService.pick(req.user, sessionId);
     }
 
     /** Có toDepartment thì chuyển sang phòng khác, không thì chuyển cho đúng người trong "to". */

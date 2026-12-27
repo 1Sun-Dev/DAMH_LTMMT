@@ -19,7 +19,7 @@ import { selectAgent } from '~/store/slices/agentSlice';
 /** Bàn của quản lý: xem hàng đợi mọi phòng, cuộc chat đang diễn ra, nhân viên và điểm sao, lời nhắn, số liệu mạng. Quản lý không nhận khách. */
 export default function ManagerDesk() {
   useDocumentTitle('Quản lý hỗ trợ');
-  const { queue, agents, notes, departments, me, maxSessions, connected, notice, createdAgent, watched } = useSelector(selectAgent);
+  const { queue, agents, notes, departments, me, maxSessions, connected, notice, createdAgent, watched, activeChats } = useSelector(selectAgent);
   const chat = useChat();
   const [tab, setTab] = useState('queues');
   const [ask, setAsk] = useState(null);
@@ -60,7 +60,7 @@ export default function ManagerDesk() {
           <Notice connected={connected} text={notice} />
           <div className="mx-auto max-w-content px-4 pb-8 pt-6 md:px-8">
             <h1 className="px-4 text-page-title">{tabs.find((item) => item.id === tab).label}</h1>
-            {tab === 'queues' && <QueueBoard rooms={groupByDepartment(departments, queue, agents)} />}
+            {tab === 'queues' && <QueueBoard rooms={groupByDepartment(departments, queue, agents, activeChats)} departments={departments} />}
             {tab === 'staff' && <StaffPanel key={createdAgent} agents={agents} departments={departments} max={maxSessions} onCreate={chat.createAgent} onLock={changeLock} />}
             {tab === 'notes' && <NoteList title="Cần liên hệ lại" notes={notes} departments={departments} onDone={chat.finishNote} />}
             {tab === 'network' && <NetworkPanel />}

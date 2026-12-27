@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { getChatHeading, getDepartmentHint, getNoteError, getPastSessions, getPhases } from '~/pages/customer/helpers';
+import { getChatHeading, getDepartmentHint, getNoteError, getPastSessions, getPhases, getWaitingText } from '~/pages/customer/helpers';
 
 test('tiêu đề khung chat theo tình trạng phiên', () => {
   const active = { status: 'active', agentName: 'An', agentOnline: true };
@@ -17,8 +17,19 @@ test('gợi ý của phòng theo người trực và hàng đợi', () => {
   assert.equal(getDepartmentHint({ online: true, waiting: 0 }), 'Vào được ngay');
   const department = { online: true, waiting: 2 };
   assert.equal(getDepartmentHint(department, { status: 'active', agentName: 'An' }), 'Đang chat với An');
-  assert.equal(getDepartmentHint(department, { status: 'waiting', position: 2 }), 'Bạn đứng thứ 2');
+  assert.equal(getDepartmentHint(department, { status: 'waiting', position: 2 }), 'Đang chờ nhân viên');
   assert.equal(getDepartmentHint(department, { status: 'ended' }), '2 người chờ');
+});
+
+test('lời trấn an lúc chờ: không nói thứ hạng, chưa có ai trực thì không hứa', () => {
+  const session = { position: 3, departmentName: 'Tư vấn', deptOnline: true };
+  const waiting = getWaitingText(session);
+  assert.equal(waiting.title, 'Bạn chờ chúng tôi một chút nhé');
+  assert.doesNotMatch(waiting.title + waiting.body, /\d/);
+  assert.equal(getWaitingText({ ...session, position: 1 }).title, 'Sắp tới lượt bạn rồi');
+  const empty = getWaitingText({ ...session, position: 1, deptOnline: false });
+  assert.match(empty.body, /chưa có nhân viên trực/);
+  assert.doesNotMatch(empty.title + empty.body, /ngay|Sắp/);
 });
 
 test('kết thúc khi chưa gặp nhân viên thì không nói là đã hỗ trợ', () => {

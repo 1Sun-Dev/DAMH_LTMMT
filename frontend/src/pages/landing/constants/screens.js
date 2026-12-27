@@ -10,7 +10,7 @@ export const SCREENS = [
   {
     id: 'chat', name: 'Chat trực tiếp', scene: 'chat',
     title: 'Nói chuyện với người thật',
-    body: 'Mỗi nhân viên chỉ nhận tối đa 3 khách một lúc, nên bạn không bị bỏ quên.',
+    body: 'Hệ thống chỉ giao mỗi nhân viên tối đa 3 khách một lúc, nên bạn không bị bỏ quên.',
     points: ['Thấy khi nhân viên đang gõ', 'Tải lại trang, cuộc chat vẫn còn'],
   },
   {
