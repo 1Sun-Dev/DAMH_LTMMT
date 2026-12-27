@@ -176,6 +176,6 @@ Backend/
 | 5 | `services/CustomerService` | Lan có cuộc chat nào chưa xong ở phòng này không? Không thì tạo phiên mới |
 | 6 | `models/SessionModel`, `QueueModel` | Lưu phiên, thêm Lan vào cuối hàng |
 | 7 | `services/QueueService` | Phòng đó có nhân viên rảnh thì giao Lan luôn |
-| 8 | `services/NotifyService` | Lan thấy "Bạn đứng thứ 1", nhân viên thấy khách mới |
+| 8 | `services/NotifyService` | Lan thấy "Sắp tới lượt bạn rồi", nhân viên thấy khách mới |
 
 Muốn xem đường đi của các chức năng khác và cú pháp Java so với JS: [luongDi.md](luongDi.md).

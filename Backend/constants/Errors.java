@@ -29,6 +29,10 @@ public final class Errors {
     public static final String SEEN_INVALID = "Mã tin đã xem không hợp lệ";
     public static final String SESSION_ENDED = "Phiên đã kết thúc";
 
+    public static final String NOT_IN_QUEUE = "Khách này không còn trong hàng đợi";
+    public static final String CUSTOMER_OFFLINE = "Khách này đang mất kết nối";
+    public static final String YOU_ARE_PAUSED = "Bạn đang tạm nghỉ, hãy bấm Nhận khách lại trước";
+
     public static final String RECEIVER_INVALID = "Nhân viên nhận không hợp lệ";
     public static final String RECEIVER_OFFLINE = "Nhân viên này đang offline";
     public static final String RECEIVER_PAUSED = "Nhân viên này đang tạm nghỉ";

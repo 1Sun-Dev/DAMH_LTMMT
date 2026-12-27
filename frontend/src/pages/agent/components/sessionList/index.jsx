@@ -2,7 +2,7 @@ import Avatar from '~/components/common/avatar';
 import CountBadge from '~/components/common/countBadge';
 import ListSection from '~/pages/agent/components/listSection';
 import PersonText from '~/pages/agent/components/personText';
-import { getLastMessage, getSessionPreview } from '~/pages/agent/helpers';
+import { formatLoad, getLastMessage, getSessionPreview } from '~/pages/agent/helpers';
 import { cn } from '~/utils/cn';
 import { formatTime } from '~/utils/formatTime';
 
@@ -10,7 +10,7 @@ import { formatTime } from '~/utils/formatTime';
 export default function SessionList({ sessions, current, max, onSelect }) {
   const openCount = sessions.filter((session) => !session.closed).length;
   return (
-    <ListSection title="Đang chat" count={`${openCount}/${max} khách`} emptyText={sessions.length ? '' : 'Chưa có khách nào.'}>
+    <ListSection title="Đang chat" count={formatLoad(openCount, max)} emptyText={sessions.length ? '' : 'Chưa có khách nào.'}>
       <ul>
         {sessions.map((session) => {
           const last = getLastMessage(session);

@@ -18,6 +18,7 @@ export function createAgentChat(store) {
   const getState = () => selectAgent(store.getState());
   let token = sessionStorage.getItem(AGENT_TOKEN);
   let creating = null; // tên đăng nhập đang chờ server tạo
+  let picking = null; // khách đang chờ mà nhân viên vừa bấm chọn
   let monitoring = false; // quản lý đang mở mục Mạng
   const typingTimers = new Map();
 
@@ -70,6 +71,11 @@ export function createAgentChat(store) {
     if (!socket.send(message)) notify('Đang mất kết nối, thao tác chưa thực hiện được.');
   }
 
+  function select(sid) {
+    typing.stop(); // tắt "đang gõ" ở khách cũ trước khi chuyển sang khách mới
+    dispatch(actions.sessionSelected(sid));
+  }
+
   const handlers = {
     login_ok(message) {
       token = message.token;
@@ -91,7 +97,12 @@ export function createAgentChat(store) {
       forget();
       dispatch(actions.loginShown(message.message)); // có thể kèm lý do, vd. tài khoản bị khóa
     },
-    session_start: ({ session, note }) => dispatch(actions.sessionStarted({ session, note, autoOpen: canAutoOpen() })),
+    session_start({ session, note }) {
+      dispatch(actions.sessionStarted({ session, note, autoOpen: canAutoOpen() }));
+      if (session.id !== picking) return; // khách máy tự giao thì không cướp khung chat đang mở
+      picking = null;
+      select(session.id);
+    },
     message: (message) => dispatch(actions.messageReceived({ sid: message.sessionId, message: message.message })),
     typing: (message) => showTyping(message.sessionId, message.typing),
     seen: (message) => changeSession(message.sessionId, { seenByCustomer: message.upTo }),
@@ -116,7 +127,10 @@ export function createAgentChat(store) {
       notify(message.message);
       resender.later();
     },
-    error: (message) => notify(message.message),
+    error(message) {
+      picking = null; // khách đã có người khác nhận, hoặc vừa rời đi
+      notify(message.message);
+    },
   };
 
   return {
@@ -130,9 +144,11 @@ export function createAgentChat(store) {
       socket.stop();
     },
     logout: () => command({ type: 'logout' }),
-    select(sid) {
-      typing.stop(); // tắt "đang gõ" ở khách cũ trước khi chuyển sang khách mới
-      dispatch(actions.sessionSelected(sid));
+    select,
+    /** Chọn một khách đang chờ. Server giao xong (session_start) thì mới mở khung chat. */
+    pickWaiting(sid) {
+      picking = sid;
+      command({ type: 'queue_pick', sessionId: sid });
     },
     setDraft(sid, text) {
       dispatch(actions.draftChanged({ sid, text }));

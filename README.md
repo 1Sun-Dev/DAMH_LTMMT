@@ -220,6 +220,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `seen` | Cả hai | `sessionId`, `upTo` (mã tin) | Đã đọc tới tin `upTo`. Mã phải có thật và chỉ được tăng |
 | `end_session` | Cả hai | `sessionId` | Kết thúc một phiên (khách đang chờ thì rời hàng đợi). Phiên im lặng quá 15 phút thì server tự đóng |
 | `rate` | Khách | `sessionId`, `stars` (1–5), `comment` | Đánh giá, chỉ sau khi phiên kết thúc, mỗi phiên một lần |
+| `queue_pick` | Nhân viên | `sessionId` | Tự chọn một khách đang chờ ở phòng mình, không cần đúng thứ tự, được vượt mức 3 khách. Đang tạm nghỉ hoặc khách đang mất kết nối thì bị từ chối |
 | `transfer` | Nhân viên | `sessionId`, và `to` (username) hoặc `toDepartment` | Chuyển khách cho nhân viên khác, hoặc lên đầu hàng phòng khác. Khách đang có phiên khác ở phòng đó thì không chuyển được |
 | `set_paused` | Nhân viên | `paused` (bool) | Tạm nghỉ hoặc nhận khách lại. Đang nghỉ thì không nhận khách mới, khách đang chat vẫn giữ |
 | `note_done` | Nhân viên, quản lý | `noteId` | Đánh dấu lời nhắn đã xử lý |
@@ -254,10 +255,10 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `message` | Hai phía của phiên, quản lý đang xem | `sessionId`, `message` {id, from, name, text, ts, cid} | Tin mới. `from` = customer/agent/system |
 | `typing` | Phía bên kia | `sessionId`, `typing` | Đang gõ |
 | `presence` | Phía bên kia | `sessionId`, `online` | Bên kia online/offline |
-| `queue` | Nhân viên, quản lý | `items[]` {sessionId, name, issue, department, since, online} | Hàng đợi của phòng mình; quản lý thì mọi phòng |
+| `queue` | Nhân viên, quản lý | `items[]` {sessionId, name, issue, department, since, online}; quản lý thêm `customer` (tên đăng nhập) | Hàng đợi của phòng mình; quản lý thì mọi phòng |
 | `notes` | Nhân viên, quản lý | `items[]` {id, department, name, contact, issue, text, ts} | Lời nhắn chưa xử lý của phòng mình; quản lý thì mọi phòng |
 | `agents` | Nhân viên, quản lý | `agents[]` {username, name, department, online, paused, load}; quản lý thêm `disabled`, `ratingAvg`, `ratingCount` | Trạng thái nhân viên |
-| `active_chats` | Quản lý | `items[]` {sessionId, name, issue, department, agent, agentName, agentOnline} | Mọi cuộc chat đang diễn ra, không kèm nội dung tin nhắn |
+| `active_chats` | Quản lý | `items[]` {sessionId, customer, name, issue, department, agent, agentName, agentOnline} | Mọi cuộc chat đang diễn ra, không kèm nội dung tin nhắn |
 | `chat_view` | Quản lý | `session` (như `session_start`) | Nội dung cuộc chat vừa mở xem |
 | `agent_saved` | Quản lý | `username` | Đã thêm hoặc khoá/mở khoá xong |
 | `rated` | Khách | `sessionId`, `stars` | Đã ghi nhận đánh giá |
@@ -356,6 +357,7 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 | Chọn phòng, vào hàng đợi, để lại lời nhắn, chấm sao | Có | Không | Không |
 | Xem lại chat cũ | Của chính mình | Không | Không |
 | Nhắn tin, đã xem, kết thúc | Cuộc của mình | Khách mình đang phụ trách | Không, chỉ xem |
+| Chọn khách trong hàng đợi | Không | Khách đang chờ ở phòng mình | Không |
 | Chuyển khách | Không | Khách mình đang phụ trách | Khách của bất kỳ ai |
 | Tạm nghỉ | Không | Có | Không |
 | Hàng đợi, lời nhắn | Không | Phòng mình | Mọi phòng |
@@ -419,6 +421,7 @@ Backend/
 
 - Mỗi phòng ban một hàng đợi. Khách mới vào **cuối** hàng của phòng đã chọn. Mỗi khi có thay đổi (khách mới, nhân viên online, phiên kết thúc, chuyển phiên),
   server lấy khách **đầu** hàng đợi giao cho nhân viên **online, không tạm nghỉ** của phòng đó đang có **ít phiên nhất** (tối đa 3).
+  Ai cũng đủ 3 khách thì nhân viên bấm thẳng vào khách đang chờ để nhận thêm, không phải đóng cuộc chat nào.
   Bằng số phiên thì giao cho người **lâu nhất chưa nhắn tin** (`lastActiveAt`, cập nhật khi nhân viên gửi tin hoặc nhận khách).
 - Nhân viên tạm nghỉ không được giao thêm khách, kể cả do đồng nghiệp chuyển hay quản lý giao. Cả phòng đều nghỉ thì khách thấy
   phòng chưa có ai trực và để lại lời nhắn được. Đăng xuất là hết trạng thái nghỉ; rớt mạng thì vẫn giữ.

@@ -8,6 +8,7 @@ test('đồng nghiệp offline hoặc đủ khách thì không nhận chuyển',
   assert.equal(getAgentStatus({ online: true, load: 3 }, 3).available, false);
   assert.deepEqual(getAgentStatus({ online: true, paused: true, load: 1 }, 3), { available: false, label: 'Đang tạm nghỉ, giữ 1/3 khách' });
   assert.deepEqual(getAgentStatus({ online: true, load: 1 }, 3), { available: true, label: 'Đang giữ 1/3 khách' });
+  assert.deepEqual(getAgentStatus({ online: true, load: 5 }, 3), { available: false, label: 'Đang giữ 5 khách' }, 'tự chọn thêm thì vượt mức');
 });
 
 test('gộp theo phòng: không tính người bị khóa, chỉ đếm người online và không tạm nghỉ', () => {
@@ -15,6 +16,23 @@ test('gộp theo phòng: không tính người bị khóa, chỉ đếm người
   const [a, b] = groupByDepartment([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], [{ department: 'b' }], agents);
   assert.deepEqual([a.staffCount, a.onDutyCount, a.waiting.length], [3, 1, 0]);
   assert.deepEqual([b.staffCount, b.waiting.length], [0, 1]);
+});
+
+test('khách của phòng: gồm đang chờ và đang chat, biết ai đang nhắn nhiều phòng', () => {
+  const departments = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  const queue = [{ sessionId: '1', customer: 'lan', name: 'Lan', department: 'b' }];
+  const activeChats = [
+    { sessionId: '2', customer: 'lan', name: 'Lan', department: 'a', agent: 'nv1' },
+    { sessionId: '3', customer: 'lan2', name: 'Lan', department: 'a', agent: 'nv1' }, // trùng họ tên nhưng là người khác
+    { sessionId: '4', customer: null, name: 'Cũ', department: 'a', agent: 'nv1' },
+    { sessionId: '5', customer: null, name: 'Cũ', department: 'b', agent: 'nv2' },
+  ];
+  const [a, b, c] = groupByDepartment(departments, queue, [], activeChats);
+  assert.deepEqual([a.waiting.length, a.active.length], [0, 3]);
+  assert.deepEqual([b.waiting.length, b.active.length], [1, 1]);
+  assert.deepEqual([c.waiting.length, c.active.length], [0, 0]);
+  assert.deepEqual(a.active.map((chat) => chat.rooms), [['b', 'a'], ['a'], ['a']]);
+  assert.deepEqual(b.waiting[0].rooms, ['b', 'a']);
 });
 
 test('điểm sao viết kiểu Việt, chưa ai chấm thì nói rõ', () => {

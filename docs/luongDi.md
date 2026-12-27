@@ -45,6 +45,7 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Vào trang chat sau khi đăng nhập, mở lại trang, có mạng lại | `resume` | `AuthController.resume` | `AuthService.resume` → `ConnectionService.connectAgent` / `connectCustomer` |
 | Gửi tin | `msg` | `ChatController.sendMessage` | `ChatService.sendMessage` |
 | Đọc tin (hiện "Đã xem") | `seen` | `ChatController.seen` | `SeenService.markSeen` → `NotifyService.agentSeen` / `customerSeen` |
+| Nhân viên chọn khách đang chờ | `queue_pick` | `ChatController.pickWaiting` | `QueueService.pick` → `assignWaiting` |
 | Chuyển khách | `transfer` | `ChatController.transfer` | `TransferService.toAgent` / `toDepartment` |
 | Nhân viên tạm nghỉ, nhận khách lại | `set_paused` | `ShiftController.setPaused` | `ShiftService.setPaused` → `QueueService.assignWaiting` |
 | Khách đổi phòng khi đang chat | không gửi lệnh đóng | — | Giao diện chỉ đổi phòng đang xem. Mỗi phòng một phiên, `SessionModel.findOpen` tìm mọi phiên đang mở |

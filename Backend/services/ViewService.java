@@ -132,7 +132,7 @@ public final class ViewService {
         List<Object> rows = new ArrayList<>();
         for (Department department : DepartmentModel.findAll()) {
             if (canSee(viewer, department.id)) {
-                addWaiting(rows, department.id);
+                addWaiting(rows, department.id, viewer);
             }
         }
         return rows;
@@ -153,6 +153,7 @@ public final class ViewService {
     private static Map<String, Object> activeChat(Session session, Agent agent) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("sessionId", session.id);
+        row.put("customer", session.customer);
         row.put("name", session.customerName);
         row.put("issue", session.issue);
         row.put("department", session.department);
@@ -189,7 +190,7 @@ public final class ViewService {
         return rows;
     }
 
-    private static void addWaiting(List<Object> rows, String department) {
+    private static void addWaiting(List<Object> rows, String department, Agent viewer) {
         for (String sessionId : QueueModel.findByDepartment(department)) {
             Session session = SessionModel.findById(sessionId);
             Map<String, Object> row = new LinkedHashMap<>();
@@ -199,6 +200,10 @@ public final class ViewService {
             row.put("department", session.department);
             row.put("since", session.createdAt);
             row.put("online", session.customerConn != null);
+            // Tên đăng nhập chỉ cho quản lý, để đếm một khách nhắn nhiều phòng là một người
+            if (viewer.role == Role.MANAGER) {
+                row.put("customer", session.customer);
+            }
             rows.add(row);
         }
     }

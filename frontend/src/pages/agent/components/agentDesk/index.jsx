@@ -53,7 +53,7 @@ export default function AgentDesk() {
         {!session && <Notice connected={connected} text={notice} />}
         {paused && <PausedBar onResume={() => chat.setPaused(false)} />}
         {tab === 'chats' && <SessionList sessions={sessions} current={current} max={maxSessions} onSelect={chat.select} />}
-        {tab === 'chats' && <QueueList items={queue} />}
+        {tab === 'chats' && <QueueList items={queue} paused={paused} onPick={chat.pickWaiting} />}
         {tab === 'notes' && <NoteList notes={notes} departments={departments} onDone={chat.finishNote} />}
         {tab === 'agents' && <AgentList agents={agents} me={me} max={maxSessions} departments={departments} />}
       </aside>

@@ -17,5 +17,5 @@ function getEndedHeading(session) {
 export function getChatHeading(session, connected) {
   if (session.status === 'ended') return getEndedHeading(session);
   if (session.status === 'active') return { title: session.agentName || 'Nhân viên', subtitle: getActiveSubtitle(session, connected) };
-  return { title: 'Đang chờ nhân viên', subtitle: 'Bạn đang trong hàng đợi' };
+  return { title: 'Đang chờ nhân viên', subtitle: 'Đã ghi nhận yêu cầu của bạn' };
 }

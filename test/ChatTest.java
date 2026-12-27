@@ -1597,7 +1597,7 @@ public final class ChatTest {
             allowed.put("departments", "0KNQ");
             for (String type : new String[]{"history", "customer_join", "rate", "leave", "leave_note"}) allowed.put(type, "K");
             for (String type : new String[]{"msg", "typing", "seen", "end_session"}) allowed.put(type, "KN");
-            for (String type : new String[]{"transfer", "set_paused"}) allowed.put(type, "N");
+            for (String type : new String[]{"queue_pick", "transfer", "set_paused"}) allowed.put(type, "N");
             for (String type : new String[]{"note_done", "logout"}) allowed.put(type, "NQ");
             for (String type : new String[]{"agent_create", "agent_set_disabled", "chat_watch", "chat_unwatch", "chat_assign", "monitor_start", "monitor_stop"}) allowed.put(type, "Q");
             check(allowed.keySet().equals(routes.Routes.create().types()), "bảng quyền thiếu hoặc thừa lệnh: " + routes.Routes.create().types());
@@ -1620,6 +1620,82 @@ public final class ChatTest {
                 }
                 Thread.sleep(210); // dưới mức chống spam 5 tin/giây
             }
+        });
+
+        test("30. Đếm khách nhắn nhiều phòng: quản lý thấy cùng một tên đăng nhập, nhân viên thì không thấy", () -> {
+            ChatApp server = new ChatApp(0, Files.createTempDirectory("chattest-dem-khach"), Paths.get("web-dist"));
+            server.start();
+            port = server.getPort();
+
+            Client an = login("An", "nv1", "matkhau1");
+            Client kyThuat = login("Kỹ thuật", "nv3", "matkhau3");
+            Client lan = joinDepartment("Lan", "tu-van");
+            an.await("session_start");
+            lan.send("type", "customer_join", "issue", "máy hỏng", "department", "ky-thuat");
+            kyThuat.await("session_start");
+
+            // Lan đang chat hai phòng, giờ chờ thêm ở phòng thứ ba
+            Client thanhToan = login("Thanh toán", "nv4", "matkhau4");
+            thanhToan.send("type", "set_paused", "paused", true);
+            Client ql = login("ql1", "ql1", "matkhauql1");
+            ql.await("agents", m -> Json.stringify(m).contains("\"paused\":true"), 3000);
+            lan.send("type", "customer_join", "issue", "hỏi phí", "department", "thanh-toan");
+            lan.await("joined");
+            Map<String, Object> queue = ql.await("queue", m -> list(m.get("items")).size() == 1, 3000);
+            Object username = map(list(queue.get("items")).get(0)).get("customer");
+            check(username != null, "quản lý phải thấy khách nào đang chờ: " + queue);
+            Client ql2 = login("ql1 vào lại", "ql1", "matkhauql1");
+            List<Object> chats = list(ql2.await("active_chats", m -> list(m.get("items")).size() == 2, 3000).get("items"));
+            for (Object chat : chats) {
+                check(username.equals(map(chat).get("customer")), "hai cuộc chat phải cùng một khách: " + chat);
+            }
+            Map<String, Object> staffQueue = thanhToan.await("queue", m -> list(m.get("items")).size() == 1, 3000);
+            check(!map(list(staffQueue.get("items")).get(0)).containsKey("customer"), "nhân viên không được thấy tên đăng nhập của khách");
+
+            server.stop();
+        });
+        test("31. Nhân viên tự chọn khách đang chờ: vượt mức 3, giữ cuộc cũ, sai phòng hay đang nghỉ thì bị chặn", () -> {
+            ChatApp server = new ChatApp(0, Files.createTempDirectory("chattest-chon-khach"), Paths.get("web-dist"));
+            server.start();
+            port = server.getPort();
+
+            Client an = login("An", "nv1", "matkhau1");
+            Client kyThuat = login("Kỹ thuật", "nv3", "matkhau3");
+            for (int i = 1; i <= 3; i++) {
+                joinDepartment("Khách " + i, "tu-van");
+                an.await("session_start");
+            }
+            Client bon = joinDepartment("Khách 4", "tu-van");
+            Client nam = joinDepartment("Khách 5", "tu-van");
+            Map<String, Object> queue = an.await("queue", m -> list(m.get("items")).size() == 2, 3000);
+            String idBon = (String) map(list(queue.get("items")).get(0)).get("sessionId");
+            String idNam = (String) map(list(queue.get("items")).get(1)).get("sessionId");
+
+            kyThuat.send("type", "queue_pick", "sessionId", idNam);
+            check(constants.Errors.NOT_YOUR_SESSION.equals(kyThuat.await("error").get("message")), "phòng khác không được chọn");
+
+            // Chọn người đứng thứ hai: người thứ nhất vẫn giữ nguyên chỗ
+            an.send("type", "queue_pick", "sessionId", idNam);
+            Map<String, Object> picked = map(an.await("session_start").get("session"));
+            check(idNam.equals(picked.get("id")), "phải nhận đúng khách vừa chọn: " + picked);
+            nam.await("status", m -> "active".equals(m.get("status")), 3000);
+            Map<String, Object> left = an.await("queue", m -> list(m.get("items")).size() == 1, 3000);
+            check(idBon.equals(map(list(left.get("items")).get(0)).get("sessionId")), "người chưa được chọn vẫn chờ: " + left);
+
+            an.send("type", "queue_pick", "sessionId", idNam);
+            check(constants.Errors.NOT_IN_QUEUE.equals(an.await("error").get("message")), "đã nhận rồi thì không chọn lại được");
+
+            an.send("type", "set_paused", "paused", true);
+            an.send("type", "queue_pick", "sessionId", idBon);
+            check(constants.Errors.YOU_ARE_PAUSED.equals(an.await("error").get("message")), "đang nghỉ thì không được chọn");
+
+            // Vào lại vẫn đủ 4 cuộc: chọn thêm không đóng cuộc nào
+            Client anAgain = Client.connect("An vào lại");
+            enter(anAgain, "nv1", "matkhau1");
+            Map<String, Object> desk = anAgain.await("login_ok");
+            check(list(desk.get("sessions")).size() == 4, "phải giữ cả 4 cuộc chat");
+
+            server.stop();
         });
         srv14.stop();
 
