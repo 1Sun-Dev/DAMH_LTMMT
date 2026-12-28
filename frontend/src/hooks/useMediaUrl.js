@@ -10,6 +10,7 @@ export function useMediaUrl(viewer, fileId, enabled) {
   const [state, setState] = useState({ url: null, failed: false });
 
   useEffect(() => {
+    setState({ url: null, failed: false }); // đổi sang file khác (ví dụ vừa đổi ảnh đại diện) thì bỏ ảnh cũ
     if (!enabled) return undefined;
     let alive = true; // component đã gỡ khỏi màn thì thôi, không setState nữa
     loadMedia(viewer, fileId)

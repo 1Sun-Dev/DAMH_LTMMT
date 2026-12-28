@@ -27,7 +27,8 @@ public final class Auth {
         }
     }
 
-    private static void signedIn(Request req) {
+    /** Ai đã đăng nhập cũng được (profile của chính mình). */
+    public static void signedIn(Request req) {
         if (req.user == null) {
             throw new AppError(Errors.NOT_SIGNED_IN);
         }

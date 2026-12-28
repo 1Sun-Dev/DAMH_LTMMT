@@ -78,3 +78,18 @@ test('bấm Bỏ thì file đang gửi biến mất', () => {
   const state = run(actions.uploadStarted({ sid: 'a', cid: 'f2', kind: 'video', name: 'v.mp4', size: 1 }), actions.uploadDismissed('f2'));
   assert.deepEqual(state.uploads, []);
 });
+
+test('lưu profile: gộp vào me, câu báo riêng của hộp profile', () => {
+  const state = run(
+    actions.loggedIn({ me: { username: 'nv1', name: 'An', role: 'agent' }, sessions: [], departments: [], maxSessions: 3 }),
+    actions.profileSaved({ name: 'An Nguyễn', phone: '0901', avatar: 'abc' }),
+    actions.profileMessageChanged({ tone: 'ok', text: 'Đã lưu' }),
+  );
+  assert.deepEqual([state.me.username, state.me.name, state.me.avatar, state.me.role], ['nv1', 'An Nguyễn', 'abc', 'agent']);
+  assert.equal(state.profileMessage.text, 'Đã lưu');
+});
+
+test('khách đổi profile: tên, ảnh, số điện thoại mới hiện ở phiên đó', () => {
+  const state = run(start('a'), actions.sessionChanged({ sid: 'a', changes: { customerName: 'Lan Anh', customerAvatar: 'x', customerPhone: '0901' } }));
+  assert.deepEqual([state.sessions[0].customerName, state.sessions[0].customerAvatar], ['Lan Anh', 'x']);
+});

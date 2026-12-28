@@ -102,3 +102,9 @@ test('đang vào hàng đợi thì giữ đúng vấn đề vừa gửi để hi
   assert.deepEqual([state.joining, state.joiningText], [true, '📷 Ảnh']);
   assert.equal(run(actions.joinStarted()).joiningText, '');
 });
+
+test('lưu profile của khách: gộp vào account', () => {
+  const signed = actions.signedIn({ account: { username: 'khach1', name: 'Lan', phone: '', email: '', avatar: null }, openIds: [], hasSession: false });
+  const state = run(signed, actions.profileSaved({ name: 'Lan Anh', email: 'lan@gmail.com' }));
+  assert.deepEqual([state.account.username, state.account.name, state.account.email], ['khach1', 'Lan Anh', 'lan@gmail.com']);
+});

@@ -89,6 +89,13 @@ public final class MediaModel {
         Database.save();
     }
 
+    /** Xóa hẳn một file đã lưu (ảnh đại diện cũ khi đổi ảnh mới), cả thông tin lẫn nội dung. */
+    public static void remove(String id) {
+        media.remove(id);
+        discard(folder.resolve(id));
+        Database.save();
+    }
+
     /** Bỏ file tạm (sai loại, thiếu byte, phiên đã đóng...). */
     public static void discard(Path temp) {
         try {
@@ -124,6 +131,7 @@ public final class MediaModel {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id", file.id);
         row.put("sessionId", file.sessionId);
+        row.put("owner", file.owner);
         row.put("kind", file.kind);
         row.put("mime", file.mime);
         row.put("size", file.size);
@@ -136,6 +144,7 @@ public final class MediaModel {
         MediaFile file = new MediaFile();
         file.id = Json.str(row, "id");
         file.sessionId = Json.str(row, "sessionId");
+        file.owner = Json.str(row, "owner");
         file.kind = Json.str(row, "kind");
         file.mime = Json.str(row, "mime");
         file.size = Json.num(row, "size", 0);

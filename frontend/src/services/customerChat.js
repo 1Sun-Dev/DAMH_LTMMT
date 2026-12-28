@@ -1,5 +1,6 @@
 import { ChatSocket } from '~/services/chatSocket';
 import { makeNotifier } from '~/services/noticeTimer';
+import { makeProfileClient } from '~/services/profileClient';
 import { makeResender, newCid } from '~/services/outbox';
 import { makeSeenReporter } from '~/services/seenReporter';
 import { makeTypingNotifier } from '~/services/typingNotifier';
@@ -66,6 +67,16 @@ export function createCustomerChat(store) {
   });
   const notify = makeNotifier((text) => dispatch(actions.noticeChanged(text)));
   const uploader = makeUploader({ dispatch, actions, getToken: () => token, notify });
+  const profile = makeProfileClient({
+    socket,
+    dispatch,
+    actions,
+    getToken: () => token,
+    setToken(newToken) {
+      token = newToken;
+      localStorage.setItem(CUSTOMER_TOKEN, newToken);
+    },
+  });
   const changeSession = (sid, changes) => dispatch(actions.sessionChanged({ sid, changes }));
 
   const askDepartments = () => socket.send({ type: 'departments' });
@@ -121,7 +132,8 @@ export function createCustomerChat(store) {
       localStorage.setItem(CUSTOMER_TOKEN, token);
       seen.resume();
       const openIds = message.openSessions.map((session) => session.id);
-      dispatch(actions.signedIn({ account: { username: message.username, name: message.name }, openIds, hasSession: message.hasSession }));
+      const { username, name, phone, email, avatar } = message;
+      dispatch(actions.signedIn({ account: { username, name, phone, email, avatar }, openIds, hasSession: message.hasSession }));
       askDepartments();
       if (!pendingJoin) return;
       // Rớt mạng đúng lúc vào hàng: server đã nhận rồi thì thôi, chưa thì gửi lại
@@ -160,7 +172,9 @@ export function createCustomerChat(store) {
       notify(message.message);
       resender.later();
     },
+    ...profile.handlers,
     error(message) {
+      if (profile.handleError(message.message)) return; // lỗi của hộp profile thì hiện trong hộp đó
       if (!pendingJoin) {
         notify(message.message);
         return;
@@ -172,6 +186,13 @@ export function createCustomerChat(store) {
   };
 
   return {
+    /** Ai đang xem: để tải ảnh, video bằng đúng token của màn này. */
+    viewer: 'customer',
+    saveProfile: profile.save,
+    changePassword: profile.changePassword,
+    uploadAvatar: profile.uploadAvatar,
+    removeAvatar: profile.removeAvatar,
+    clearProfileMessage: profile.clearMessage,
     start() {
       socket.start();
       departmentsTimer = setInterval(() => {

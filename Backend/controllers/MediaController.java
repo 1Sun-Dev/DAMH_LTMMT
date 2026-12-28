@@ -30,6 +30,14 @@ public final class MediaController {
         exchange.sendJson(HttpStatus.OK, result);
     }
 
+    /** POST /avatar: đổi ảnh đại diện của chính mình. Header như /upload, không cần mã phiên. */
+    public static void uploadAvatar(HttpExchange exchange, User user) throws IOException {
+        String mime = Input.mimeType(exchange.header("content-type"));
+        long size = exchange.contentLength();
+        Map<String, Object> result = MediaService.uploadAvatar(user, mime, size, exchange.body());
+        exchange.sendJson(HttpStatus.OK, result);
+    }
+
     /** GET /files/<mã file>, header Authorization. */
     public static void download(HttpExchange exchange, User user) throws IOException {
         String fileId = Input.fileId(exchange.path().substring(FILES_PREFIX.length()));

@@ -125,6 +125,9 @@ public final class AgentModel {
         row.put("role", agent.role.name());
         row.put("department", agent.department);
         row.put("disabled", agent.disabled);
+        row.put("phone", agent.phone);
+        row.put("email", agent.email);
+        row.put("avatar", agent.avatar);
         return row;
     }
 
@@ -144,5 +147,16 @@ public final class AgentModel {
         String hash = Json.str(row, "password");
         Agent agent = create(username, name, hash, role, department);
         agent.disabled = Json.bool(row, "disabled");
+        agent.phone = textOrEmpty(row, "phone"); // dữ liệu bản cũ chưa có cột này
+        agent.email = textOrEmpty(row, "email");
+        agent.avatar = Json.str(row, "avatar");
+    }
+
+    private static String textOrEmpty(Map<String, Object> row, String key) {
+        String text = Json.str(row, key);
+        if (text == null) {
+            return "";
+        }
+        return text;
     }
 }

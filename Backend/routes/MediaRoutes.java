@@ -14,5 +14,6 @@ final class MediaRoutes {
     static void register(HttpRouter router) {
         router.on("POST", "/upload", TokenAuth::chatMember, MediaController::upload);
         router.on("GET", "/files/", TokenAuth::signedIn, MediaController::download);
+        router.on("POST", "/avatar", TokenAuth::signedIn, MediaController::uploadAvatar);
     }
 }

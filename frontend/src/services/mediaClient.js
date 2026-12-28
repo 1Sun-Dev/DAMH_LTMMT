@@ -40,6 +40,21 @@ export function uploadMedia({ token, sessionId, file, cid, onProgress }) {
   });
 }
 
+/** Đổi ảnh đại diện (POST /avatar). Ảnh nhỏ nên dùng fetch, không cần báo phần trăm. */
+export async function uploadAvatarFile(token, file) {
+  let response;
+  try {
+    response = await fetch('/avatar', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type },
+      body: file,
+    });
+  } catch {
+    throw new Error('Mất kết nối khi gửi ảnh, hãy thử lại');
+  }
+  if (!response.ok) throw new Error(readError(await response.text()));
+}
+
 /** Mã file -> lời hứa trả về địa chỉ blob:, để mỗi file chỉ tải một lần dù được vẽ lại nhiều lần. */
 const loaded = new Map();
 

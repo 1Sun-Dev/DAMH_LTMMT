@@ -30,6 +30,9 @@ public final class NotifyService {
             "token", customer.token,
             "username", customer.username,
             "name", customer.name,
+            "phone", customer.phone,
+            "email", customer.email,
+            "avatar", customer.avatar,
             "hasSession", hasSession,
             "openSessions", ViewService.openSessions(open)
         );
@@ -112,6 +115,25 @@ public final class NotifyService {
                 emit(agent.conn, "message", "sessionId", session.id, "message", message);
             }
         }
+    }
+
+    // ----- Profile -----
+
+    /** Lưu profile xong: trả lại bản mới cho chính người đó vẽ lại. */
+    public static void profileSaved(WebSocketConnection conn, Map<String, Object> profile) {
+        emit(conn, "profile_saved", "profile", profile);
+    }
+
+    /** Đổi mật khẩu xong kèm token mới; token cũ không dùng được nữa. */
+    public static void passwordChanged(WebSocketConnection conn, String token) {
+        emit(conn, "password_changed", "token", token);
+    }
+
+    /** Khách đổi tên, ảnh, số điện thoại, email: nhân viên đang chat với khách đó thấy ngay. */
+    public static void customerProfile(Session session) {
+        Map<String, Object> view = ViewService.customerContact(session);
+        view.put("sessionId", session.id);
+        emitObject(agentConn(session), "customer_profile", view);
     }
 
     // ----- Gửi cho quản lý -----

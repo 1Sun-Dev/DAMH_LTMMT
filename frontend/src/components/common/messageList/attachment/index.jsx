@@ -1,7 +1,7 @@
 import { PlayIcon } from '@heroicons/react/24/solid';
 import { useState } from 'react';
 
-import { useMediaUrl } from '~/components/common/messageList/attachment/useMediaUrl';
+import { useMediaUrl } from '~/hooks/useMediaUrl';
 import { formatBytes } from '~/utils/mediaRules';
 
 function Placeholder({ children }) {

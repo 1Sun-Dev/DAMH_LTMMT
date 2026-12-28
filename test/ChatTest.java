@@ -327,6 +327,15 @@ public final class ChatTest {
         return HTTP.send(request.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
     }
 
+    /** POST /avatar: đổi ảnh đại diện. */
+    static java.net.http.HttpResponse<String> uploadAvatar(String token, String mime, byte[] body) throws Exception {
+        java.net.http.HttpRequest.Builder request = java.net.http.HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/avatar"))
+                .header("Content-Type", mime)
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(body));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        return HTTP.send(request.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+    }
+
     static java.net.http.HttpResponse<byte[]> download(String token, String fileId) throws Exception {
         java.net.http.HttpRequest.Builder request = java.net.http.HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/files/" + fileId)).GET();
         if (token != null) request.header("Authorization", "Bearer " + token);
@@ -1640,6 +1649,7 @@ public final class ChatTest {
             for (String type : new String[]{"queue_pick", "transfer", "set_paused"}) allowed.put(type, "N");
             for (String type : new String[]{"note_done", "logout"}) allowed.put(type, "NQ");
             for (String type : new String[]{"agent_create", "agent_set_disabled", "chat_watch", "chat_unwatch", "chat_assign", "monitor_start", "monitor_stop"}) allowed.put(type, "Q");
+            for (String type : new String[]{"profile_update", "password_change", "avatar_remove"}) allowed.put(type, "KNQ");
             check(allowed.keySet().equals(routes.Routes.create().types()), "bảng quyền thiếu hoặc thừa lệnh: " + routes.Routes.create().types());
 
             Map<String, Client> people = new LinkedHashMap<>();
@@ -1857,6 +1867,130 @@ public final class ChatTest {
             check(list(tables.get("media")).size() == 3, "bảng media phải có 3 file: " + list(tables.get("media")).size());
             check(Files.size(dir.resolve("uploads").resolve(fileId)) == 2000, "nội dung ảnh nằm riêng trong uploads/");
             again2.stop();
+        });
+
+        test("33. Profile: đổi tên, số điện thoại, email, mật khẩu, ảnh đại diện; chỉ người làm việc cùng thấy ảnh; bật lại vẫn còn", () -> {
+            Path dir = Files.createTempDirectory("chattest-profile");
+            ChatApp server = new ChatApp(0, dir, Paths.get("web-dist"));
+            server.start();
+            port = server.getPort();
+
+            Client an = Client.connect("An");
+            String anToken = loginToken(an, "nv1", "matkhau1");
+            Client kyThuat = Client.connect("Kỹ thuật");
+            String kyThuatToken = loginToken(kyThuat, "nv3", "matkhau3");
+            Client ql = Client.connect("Quản lý");
+            String qlToken = loginToken(ql, "ql1", "matkhauql1");
+            Client lan = Client.connect("Lan");
+            String lanToken = register(lan, "Lan");
+            String lanUser = "khach_" + accounts;
+            lan.send("type", "customer_join", "issue", "hỏi gói cước", "department", "tu-van");
+            String sessionId = (String) map(lan.await("joined").get("session")).get("id");
+            an.await("session_start");
+            Client minh = Client.connect("Minh");
+            String minhToken = register(minh, "Minh");
+
+            // Khách đổi thông tin: nhân viên đang chat với khách thấy ngay tên, số, email mới
+            lan.send("type", "profile_update", "name", "  Lan   Anh ", "phone", "0901 234 567", "email", " Lan@Gmail.com ");
+            Map<String, Object> saved = map(lan.await("profile_saved").get("profile"));
+            check("Lan Anh".equals(saved.get("name")) && "0901 234 567".equals(saved.get("phone")) && "lan@gmail.com".equals(saved.get("email")), "profile phải được làm sạch rồi lưu: " + saved);
+            Map<String, Object> contact = an.await("customer_profile", m -> sessionId.equals(m.get("sessionId")), 3000);
+            check("Lan Anh".equals(contact.get("customerName")) && "0901 234 567".equals(contact.get("customerPhone")), "nhân viên phải thấy thông tin mới: " + contact);
+            for (String[] bad : new String[][]{{"", "", "", "họ tên"}, {"Lan", "abc", "", "số điện thoại"}, {"Lan", "", "lan@", "email"}}) {
+                lan.send("type", "profile_update", "name", bad[0], "phone", bad[1], "email", bad[2]);
+                String reply = String.valueOf(lan.await("error").get("message"));
+                check(reply.equals(constants.Errors.NAME_INVALID) || reply.equals(constants.Errors.PHONE_INVALID) || reply.equals(constants.Errors.EMAIL_INVALID), bad[3] + " sai phải bị từ chối: " + reply);
+            }
+
+            // Nhân viên đổi số điện thoại: quản lý thấy, đồng nghiệp không thấy
+            an.send("type", "profile_update", "name", "Nguyễn Văn An", "phone", "0912 000 111", "email", "");
+            an.await("profile_saved");
+            Map<String, Object> forManager = ql.await("agents", m -> Json.stringify(m).contains("0912 000 111"), 3000);
+            check(forManager != null, "quản lý phải thấy số điện thoại nhân viên");
+            Map<String, Object> forColleague = kyThuat.await("agents", m -> true, 3000);
+            check(!Json.stringify(forColleague).contains("0912 000 111"), "đồng nghiệp không được thấy số điện thoại");
+
+            // Ảnh đại diện của khách: chính khách, nhân viên phụ trách, quản lý xem được; người khác thì không
+            byte[] lanPhoto = fakePng(3000);
+            java.net.http.HttpResponse<String> up = uploadAvatar(lanToken, "image/png", lanPhoto);
+            check(up.statusCode() == 200, "đổi ảnh đại diện phải được: " + up.body());
+            String lanAvatar = (String) Json.parseObject(up.body()).get("avatar");
+            check(lanAvatar.equals(map(lan.await("profile_saved").get("profile")).get("avatar")), "khách phải nhận profile có ảnh mới");
+            check(lanAvatar.equals(an.await("customer_profile", m -> lanAvatar.equals(m.get("customerAvatar")), 3000).get("customerAvatar")), "nhân viên phải thấy ảnh mới của khách");
+            for (String token : new String[]{lanToken, anToken, qlToken}) {
+                java.net.http.HttpResponse<byte[]> got = download(token, lanAvatar);
+                check(got.statusCode() == 200 && Arrays.equals(lanPhoto, got.body()), "người làm việc cùng phải xem được ảnh khách");
+            }
+            check(download(minhToken, lanAvatar).statusCode() == 404, "khách khác không xem được ảnh của Lan");
+            check(download(kyThuatToken, lanAvatar).statusCode() == 404, "nhân viên chưa từng phụ trách Lan không xem được");
+
+            // Ảnh đại diện của nhân viên: khách của mình và đồng nghiệp xem được, khách lạ thì không
+            java.net.http.HttpResponse<String> anUp = uploadAvatar(anToken, "image/png", fakePng(1500));
+            String anAvatar = (String) Json.parseObject(anUp.body()).get("avatar");
+            lan.await("status", m -> anAvatar.equals(m.get("agentAvatar")), 3000);
+            check(download(lanToken, anAvatar).statusCode() == 200, "khách của An xem được ảnh An");
+            check(download(kyThuatToken, anAvatar).statusCode() == 200, "đồng nghiệp xem được ảnh An");
+            check(download(minhToken, anAvatar).statusCode() == 404, "khách chưa từng chat với An không xem được");
+
+            // Sai loại, quá lớn, chưa đăng nhập
+            check(uploadAvatar(lanToken, "video/mp4", fakeMp4(500)).statusCode() == 415, "ảnh đại diện không được là video");
+            check(uploadAvatar(lanToken, "image/png", "<html>".getBytes(StandardCharsets.UTF_8)).statusCode() == 415, "file giả ảnh phải bị chặn");
+            check(uploadAvatar(null, "image/png", lanPhoto).statusCode() == 401, "chưa đăng nhập không đổi ảnh được");
+            long normalAvatar = Config.maxAvatarBytes;
+            Config.maxAvatarBytes = 1000;
+            int bigStatus = uploadAvatar(lanToken, "image/png", lanPhoto).statusCode();
+            Config.maxAvatarBytes = normalAvatar;
+            check(bigStatus == 413, "ảnh đại diện quá lớn phải bị chặn: " + bigStatus);
+
+            // Đổi ảnh mới thì ảnh cũ bị xóa hẳn; bỏ ảnh thì quay về chữ cái
+            String secondAvatar = (String) Json.parseObject(uploadAvatar(lanToken, "image/png", fakePng(2500)).body()).get("avatar");
+            check(download(lanToken, lanAvatar).statusCode() == 404 && !Files.exists(dir.resolve("uploads").resolve(lanAvatar)), "ảnh cũ phải bị xóa");
+            lan.clear();
+            lan.send("type", "avatar_remove");
+            check(map(lan.await("profile_saved").get("profile")).get("avatar") == null, "bỏ ảnh thì avatar là null");
+            check(download(lanToken, secondAvatar).statusCode() == 404, "ảnh vừa bỏ cũng bị xóa");
+
+            // Đổi mật khẩu
+            lan.send("type", "password_change", "oldPassword", "sai-roi", "newPassword", "matkhau-moi-1");
+            check(constants.Errors.OLD_PASSWORD_WRONG.equals(lan.await("error").get("message")), "sai mật khẩu cũ phải bị từ chối");
+            lan.send("type", "password_change", "oldPassword", CUSTOMER_PASSWORD, "newPassword", CUSTOMER_PASSWORD);
+            check(constants.Errors.PASSWORD_SAME.equals(lan.await("error").get("message")), "mật khẩu mới trùng cũ phải bị từ chối");
+            lan.send("type", "password_change", "oldPassword", CUSTOMER_PASSWORD, "newPassword", "ngan");
+            check(constants.Errors.PASSWORD_INVALID.equals(lan.await("error").get("message")), "mật khẩu mới quá ngắn phải bị từ chối");
+            lan.send("type", "password_change", "oldPassword", CUSTOMER_PASSWORD, "newPassword", "matkhau-moi-1");
+            String newToken = (String) lan.await("password_changed").get("token");
+            check(newToken != null && !newToken.equals(lanToken), "đổi mật khẩu phải cấp token mới");
+            Client oldPlace = Client.connect("máy cũ của Lan");
+            oldPlace.send("type", "resume", "token", lanToken);
+            oldPlace.await("resume_failed");
+            Client wrongOld = Client.connect("mật khẩu cũ");
+            wrongOld.send("type", "login", "username", lanUser, "password", CUSTOMER_PASSWORD);
+            wrongOld.await("login_error");
+            Client fresh = Client.connect("mật khẩu mới");
+            Map<String, Object> ok = customerLogin(fresh, lanUser, "matkhau-moi-1");
+            check("0901 234 567".equals(ok.get("phone")) && "Lan Anh".equals(ok.get("name")), "đăng nhập lại phải có profile: " + ok);
+
+            // Nhân viên đổi mật khẩu: token cũ hết dùng
+            an.send("type", "password_change", "oldPassword", "matkhau1", "newPassword", "matkhau1-moi");
+            an.await("password_changed");
+            Client anOld = Client.connect("An token cũ");
+            anOld.send("type", "resume", "token", anToken);
+            anOld.await("resume_failed");
+            server.stop();
+
+            // Bật lại server: profile, ảnh đại diện, mật khẩu mới vẫn còn
+            ChatApp again = new ChatApp(0, dir, Paths.get("web-dist"));
+            again.start();
+            port = again.getPort();
+            Client anBack = Client.connect("An sau khi bật lại");
+            Map<String, Object> desk = login("An mới", "nv1", "matkhau1-moi").await("agents", m -> true, 3000);
+            check(desk != null, "An đăng nhập bằng mật khẩu mới");
+            enter(anBack, "nv1", "matkhau1-moi");
+            Map<String, Object> me = anBack.await("login_ok");
+            check(anAvatar.equals(me.get("avatar")) && "0912 000 111".equals(me.get("phone")), "profile nhân viên phải còn sau khi bật lại: " + me.get("avatar"));
+            Map<String, Object> sessionView = map(list(me.get("sessions")).get(0));
+            check("0901 234 567".equals(sessionView.get("customerPhone")) && "Lan Anh".equals(sessionView.get("customerName")), "nhân viên vẫn thấy thông tin khách: " + sessionView);
+            again.stop();
         });
 
         srv14.stop();

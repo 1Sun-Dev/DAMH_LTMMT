@@ -40,7 +40,7 @@ export default function TransferMenu({ label = 'Chuyển', colleagues, rooms = [
             const { available, label: status } = getAgentStatus(agent, max);
             return (
               <button key={agent.username} type="button" disabled={!available} onClick={() => choose(onAgent, agent.username)} className={ITEM}>
-                <Avatar name={agent.name} online={agent.online} />
+                <Avatar name={agent.name} image={agent.avatar} online={agent.online} />
                 <PersonText name={agent.name} detail={`${getDepartmentName(departments, agent.department)}, ${status.toLowerCase()}`} />
               </button>
             );

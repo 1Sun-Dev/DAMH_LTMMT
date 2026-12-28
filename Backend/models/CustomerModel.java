@@ -91,7 +91,18 @@ public final class CustomerModel {
         row.put("token", customer.token);
         row.put("tokenExpiresAt", customer.tokenExpiresAt);
         row.put("sessionId", customer.sessionId);
+        row.put("phone", customer.phone);
+        row.put("email", customer.email);
+        row.put("avatar", customer.avatar);
         return row;
+    }
+
+    private static String textOrEmpty(Map<String, Object> row, String key) {
+        String text = Json.str(row, key);
+        if (text == null) {
+            return "";
+        }
+        return text;
     }
 
     private static void fromJson(Map<String, Object> row) {
@@ -101,6 +112,9 @@ public final class CustomerModel {
         Customer customer = create(username, name, hash);
         customer.tokenExpiresAt = Json.num(row, "tokenExpiresAt", 0);
         customer.sessionId = Json.str(row, "sessionId");
+        customer.phone = textOrEmpty(row, "phone"); // dữ liệu bản cũ chưa có cột này
+        customer.email = textOrEmpty(row, "email");
+        customer.avatar = Json.str(row, "avatar");
         setToken(customer, Json.str(row, "token"));
     }
 }

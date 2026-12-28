@@ -52,7 +52,8 @@ Backend/
 │   ├── NoteRoutes.java           Để lại lời nhắn, đánh dấu đã xử lý
 │   ├── ShiftRoutes.java          Nhân viên tạm nghỉ, nhận khách lại
 │   ├── ManagerRoutes.java        Thêm, khóa nhân viên; xem và giao lại cuộc chat; giám sát mạng
-│   └── MediaRoutes.java          POST /upload gửi ảnh/video, GET /files/<mã> xem lại
+│   ├── ProfileRoutes.java        Sửa profile, đổi mật khẩu, bỏ ảnh đại diện
+│   └── MediaRoutes.java          POST /upload gửi ảnh/video, POST /avatar đổi ảnh đại diện, GET /files/<mã> xem lại
 │
 ├── middlewares/                  CHẶN TRƯỚC KHI VÀO
 │   ├── Auth.java                 Khách, nhân viên hay quản lý? Không đúng thì chặn
@@ -68,6 +69,7 @@ Backend/
 │   ├── ShiftController.java
 │   ├── ManagerController.java
 │   ├── MonitorController.java    Quản lý mở, đóng mục Mạng
+│   ├── ProfileController.java    Đọc tên, số điện thoại, email, mật khẩu cho trang profile
 │   └── MediaController.java      Nhận file tải lên, trả file về (HTTP)
 │
 ├── services/                     NGHIỆP VỤ, phần quan trọng nhất
@@ -81,7 +83,8 @@ Backend/
 │   ├── HistoryService.java       Khách xem lại các cuộc chat cũ của mình
 │   ├── SessionService.java       Tìm và kết thúc phiên chat
 │   ├── ChatService.java          Gửi tin, chống trùng tin
-│   ├── MediaService.java         Gửi ảnh/video vào cuộc chat, ai được xem file nào
+│   ├── MediaService.java         Gửi ảnh/video vào cuộc chat, đổi ảnh đại diện, ai được xem file nào
+│   ├── ProfileService.java       Profile của cả 3 vai trò: tên, số điện thoại, email, mật khẩu, ảnh
 │   ├── MediaRules.java           Loại file nào, nặng tối đa bao nhiêu, nội dung thật có đúng loại không
 │   ├── SeenService.java          Đã xem tới tin nào
 │   ├── TransferService.java      Chuyển khách sang người khác, phòng khác
@@ -102,7 +105,7 @@ Backend/
 │   ├── SessionModel.java         Phiên chat         → bảng sessions
 │   ├── NoteModel.java            Lời nhắn           → bảng notes
 │   ├── RatingModel.java          Đánh giá           → bảng ratings
-│   ├── MediaModel.java           Ảnh, video         → bảng media + thư mục data/uploads/
+│   ├── MediaModel.java           Ảnh, video, ảnh đại diện → bảng media + thư mục data/uploads/
 │   ├── QueueModel.java           Hàng đợi, chỉ nằm trong RAM
 │   └── OldFiles.java             Gom dữ liệu bản cũ (nhiều file) vào db.json, chỉ chạy một lần
 │

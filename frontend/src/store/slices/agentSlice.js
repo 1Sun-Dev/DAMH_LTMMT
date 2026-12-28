@@ -5,7 +5,8 @@ import { removeUpload, uploadReducers } from '~/store/slices/uploadReducers';
 export const initialState = {
   view: 'loading', // loading | login | desk
   connected: false,
-  me: null, // {username, name, role: agent | manager, department}
+  me: null, // {username, name, role: agent | manager, department, phone, email, avatar}
+  profileMessage: null, // câu báo trong hộp profile: {tone: ok | error | info, text}
   departments: [], // [{id, name}]
   maxSessions: 3,
   sessions: [], // [{id, customerName, issue, customerOnline, messages, unread, closed, note, typing}]
@@ -43,6 +44,13 @@ const agentSlice = createSlice({
   initialState,
   reducers: {
     ...uploadReducers,
+    /** Server gửi lại profile vừa lưu. */
+    profileSaved(state, { payload }) {
+      state.me = { ...state.me, ...payload };
+    },
+    profileMessageChanged(state, { payload }) {
+      state.profileMessage = payload;
+    },
     connected(state) {
       state.connected = true;
     },

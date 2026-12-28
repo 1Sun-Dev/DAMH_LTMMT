@@ -29,6 +29,17 @@ export function checkMediaFile(file) {
   return { kind };
 }
 
+/** Ảnh đại diện: chỉ ảnh, tối đa 2 MB (khớp Config.maxAvatarBytes). Trả về lỗi, hoặc null nếu được. */
+export function checkAvatarFile(file) {
+  if (MEDIA_KINDS[file.type] !== 'image') return 'Ảnh đại diện phải là ảnh JPG, PNG, GIF hoặc WEBP';
+  if (file.size === 0) return 'File trống';
+  if (file.size > 2 * MB) return 'Ảnh đại diện quá lớn (tối đa 2 MB)';
+  return null;
+}
+
+/** Chỉ hiện ảnh (không hiện video) trong hộp chọn ảnh đại diện. */
+export const ACCEPT_IMAGES = Object.keys(MEDIA_KINDS).filter((type) => MEDIA_KINDS[type] === 'image').join(',');
+
 /** 2048 -> "2 KB", 13 000 000 -> "12,4 MB". */
 export function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;

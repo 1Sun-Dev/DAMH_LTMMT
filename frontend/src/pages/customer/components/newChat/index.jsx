@@ -6,6 +6,7 @@ import Notice from '~/components/common/notice';
 import ChatLayout, { ChatPane } from '~/layouts/chatLayout';
 import DepartmentList from '~/pages/customer/components/departmentList';
 import LeaveButton from '~/pages/customer/components/leaveButton';
+import MyProfile from '~/pages/customer/components/myProfile';
 import { ISSUE_MAX } from '~/pages/customer/constants';
 import { useHistory } from '~/pages/customer/hooks/useHistory';
 import { useChat } from '~/services/chatContext';
@@ -42,7 +43,7 @@ export default function NewChat() {
         <h2 className="mb-3 text-card-title">Phòng ban</h2>
         <DepartmentList value={department} onSelect={choose} />
       </aside>
-      <ChatPane title={`Chào ${account.name}, bạn cần hỗ trợ gì?`} subtitle={selected && `Phòng ${selected.name}`} actions={<LeaveButton />}>
+      <ChatPane title={`Chào ${account.name}, bạn cần hỗ trợ gì?`} subtitle={selected && `Phòng ${selected.name}`} actions={<><MyProfile /><LeaveButton /></>}>
         <Notice connected={connected} text={joinError || notice} />
         <DepartmentList value={department} onSelect={choose} className="grid-cols-2 border-b border-line p-3 md:hidden" />
         <MessageList key={department} past={past} messages={[]} pending={pending} mine="customer" note="Nhắn vấn đề của bạn, gửi xong là vào hàng đợi." />

@@ -17,7 +17,7 @@ export default function SessionList({ sessions, current, max, onSelect }) {
           return (
             <li key={session.id}>
               <button type="button" aria-current={session.id === current} onClick={() => onSelect(session.id)} className={cn('flex w-full items-center gap-3 px-4 py-3 -outline-offset-2', session.id === current ? 'bg-primary-soft' : 'hover:bg-hover')}>
-                <Avatar name={session.customerName} online={!session.closed && session.customerOnline} />
+                <Avatar name={session.customerName} image={session.customerAvatar} online={!session.closed && session.customerOnline} />
                 <PersonText name={session.customerName} detail={getSessionPreview(session)} strong={session.unread > 0} />
                 <span className="flex shrink-0 flex-col items-end gap-1 text-tiny text-fg-muted">
                   {last && formatTime(last.ts)}

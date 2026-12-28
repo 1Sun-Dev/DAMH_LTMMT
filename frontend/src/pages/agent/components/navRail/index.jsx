@@ -1,7 +1,10 @@
 import { ArrowRightStartOnRectangleIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline';
 
-import Avatar from '~/components/common/avatar';
+import { useSelector } from 'react-redux';
+
 import CountBadge from '~/components/common/countBadge';
+import ProfileButton from '~/components/common/profileButton';
+import { selectAgent } from '~/store/slices/agentSlice';
 import { cn } from '~/utils/cn';
 
 function RailButton({ label, Icon, className, children, ...props }) {
@@ -18,9 +21,12 @@ function RailButton({ label, Icon, className, children, ...props }) {
  * Quản lý không nhận khách nên không truyền onPause, nút tạm nghỉ không hiện.
  */
 export default function NavRail({ me, connected, tabs, tab, onTab, paused, onPause, onLogout, className }) {
+  const { profileMessage } = useSelector(selectAgent);
+  const roleLabel = me.role === 'manager' ? 'Quản lý' : 'Nhân viên';
+
   return (
     <nav aria-label="Điều hướng" className={cn('flex w-rail shrink-0 flex-col items-center gap-2 border-r border-line bg-canvas py-3', className)}>
-      <span title={me.name} className="mb-3"><Avatar name={me.name} online={connected} /></span>
+      <ProfileButton profile={me} message={profileMessage} roleLabel={roleLabel} contactHint="Chỉ quản lý thấy số điện thoại và email của bạn." online={connected} className="mb-3 rounded-pill" />
       {tabs.map(({ id, label, Icon, badge, badgeLabel }) => (
         <RailButton key={id} label={label} Icon={Icon} aria-pressed={tab === id} onClick={() => onTab(id)} className={tab === id ? 'bg-primary' : 'hover:bg-track'}>
           <CountBadge count={badge} label={badgeLabel} className="absolute -right-1 -top-1" />

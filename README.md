@@ -233,6 +233,9 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `monitor_start`, `monitor_stop` | Quản lý | — | Bắt đầu, thôi nhận số liệu mạng mỗi giây |
 | `logout` | Nhân viên, quản lý | — | Đăng xuất; khách của nhân viên được đưa lên đầu hàng đợi |
 | `leave` | Khách | — | Đăng xuất: kết thúc mọi phiên đang mở và thu hồi token |
+| `profile_update` | Mọi vai trò | `name` (≤50), `phone` (không bắt buộc, 8-20 chữ số), `email` (không bắt buộc, ≤100) | Lưu profile của chính mình |
+| `password_change` | Mọi vai trò | `oldPassword`, `newPassword` (≥8) | Đổi mật khẩu; sai mật khẩu cũ nhiều lần thì bị chặn như lúc đăng nhập |
+| `avatar_remove` | Mọi vai trò | — | Bỏ ảnh đại diện, quay về chữ cái đầu |
 | `ping` | Cả hai | — | Heartbeat ứng dụng, server trả `pong` |
 
 ### Server → Client
@@ -269,7 +272,24 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `error` | Người gửi | `message` | Lỗi: JSON hỏng, thiếu quyền, tin quá dài... |
 | `seen` | Phía bên kia | `sessionId`, `upTo` | Bên kia đã đọc tới tin `upTo`, hiện "Đã xem" |
 | `monitor` | Quản lý đang xem | `server`, `history[]` (60 giây), `connections[]`, `frames[]` (100 frame) | Số liệu mạng, mỗi giây một lần, chỉ có phần đầu của frame |
+| `profile_saved` | Chính người đó | `profile` {username, name, phone, email, avatar} | Đã lưu profile / đổi, bỏ ảnh |
+| `password_changed` | Chính người đó | `token` | Đổi mật khẩu xong, kèm token mới (token cũ hết dùng) |
+| `customer_profile` | Nhân viên đang chat với khách | `sessionId`, `customerName`, `customerAvatar`, `customerPhone`, `customerEmail` | Khách vừa đổi profile |
 | `pong` | Người gửi | — | Trả lời `ping` |
+
+### Profile và ảnh đại diện
+
+Bấm vào ảnh đại diện của mình (thanh dọc bên trái ở màn nhân viên/quản lý, góc trên bên phải ở màn khách) để mở hộp profile:
+đổi ảnh (JPG, PNG, GIF, WEBP ≤ 2 MB), họ tên, số điện thoại, email, mật khẩu. Ba vai trò dùng chung một hộp.
+
+| Thông tin | Ai thấy |
+|---|---|
+| Ảnh đại diện | Chính mình và quản lý; nhân viên thấy ảnh đồng nghiệp và ảnh khách đã từng do mình phụ trách; khách thấy ảnh nhân viên đã từng phụ trách mình. Server kiểm tra mỗi lần mở ảnh, người khác nhận 404 |
+| Số điện thoại, email của khách | Nhân viên đang chat với khách đó (hiện dưới vấn đề ở đầu khung chat) và quản lý |
+| Số điện thoại, email của nhân viên | Chỉ quản lý (mục Nhân viên) |
+
+Đổi mật khẩu thì server cấp token mới cho trang đang mở; máy khác còn giữ token cũ sẽ phải đăng nhập lại.
+Đổi tên thì các cuộc chat đang mở hiện tên mới ngay; tin nhắn cũ vẫn giữ tên lúc gửi.
 
 ### Không mất, không trùng tin khi kết nối lại
 
@@ -287,7 +307,8 @@ thấy thanh phần trăm, gửi xong thì ảnh hiện ngay trong khung chat c�
 | Yêu cầu | Header | Trả về |
 |---|---|---|
 | `POST /upload?session=<mã phiên>`, phần thân là nội dung file | `Authorization: Bearer <token>`, `Content-Type` (loại file), `Content-Length`, `X-Client-Id` (mã tin, để gửi lại không bị trùng) | `200 {"ok": true, "fileId", "messageId"}`; gửi trùng thì `{"ok": true, "duplicate": true}` |
-| `GET /files/<mã file>` | `Authorization: Bearer <token>` | Nội dung file, `Content-Type` là loại thật đã kiểm tra |
+| `GET /files/<mã file>` | `Authorization: Bearer <token>` | Nội dung file, `Content-Type` là loại thật đã kiểm tra (cả ảnh trong chat lẫn ảnh đại diện) |
+| `POST /avatar`, phần thân là ảnh | `Authorization`, `Content-Type`, `Content-Length` | `200 {"ok": true, "avatar": "<mã file>"}`; ảnh cũ bị xóa; server gửi thêm `profile_saved` qua WebSocket |
 
 Lỗi trả JSON `{"error": "câu báo lỗi"}` kèm mã: 401 chưa đăng nhập/token sai · 403 sai vai trò, không phải phiên của mình, phiên đã kết thúc ·
 404 không có file hoặc không được xem (cùng một câu, để không dò được mã file) · 411 thiếu `Content-Length` · 413 quá lớn ·
@@ -385,6 +406,9 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 | Nhắn tin, đã xem, kết thúc | Cuộc của mình | Khách mình đang phụ trách | Không, chỉ xem |
 | Gửi ảnh, video | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
 | Xem ảnh, video đã gửi | Cuộc của mình, kể cả đã kết thúc | Khách mình đang phụ trách | Mọi cuộc |
+| Sửa profile, đổi mật khẩu, đổi ảnh đại diện | Của mình | Của mình | Của mình |
+| Xem ảnh đại diện | Nhân viên từng phụ trách mình | Đồng nghiệp, khách từng phụ trách | Mọi người |
+| Xem số điện thoại, email | — | Khách đang chat với mình | Mọi người |
 | Chọn khách trong hàng đợi | Không | Khách đang chờ ở phòng mình | Không |
 | Chuyển khách | Không | Khách mình đang phụ trách | Khách của bất kỳ ai |
 | Tạm nghỉ | Không | Có | Không |
@@ -472,7 +496,8 @@ Backend/
 6. Tắt Wi-Fi máy B 10 giây rồi bật lại: khách tự kết nối lại, lịch sử còn nguyên. (Hoặc `Ctrl+C` server rồi chạy lại.)
 7. Kết thúc phiên, chấm sao trên máy B, mở `data/db.json` trên máy A, tìm bảng `ratings`.
 8. Gửi ảnh từ máy B (điện thoại chụp màn hình là có ảnh): bên nhân viên ảnh hiện ngay; thử đổi đuôi một file `.txt` thành `.png` rồi gửi để thấy server chặn.
-9. `./test.sh`: 32 test tự động.
+9. Bấm ảnh đại diện để mở profile: đổi ảnh bên khách thì bên nhân viên thấy ngay; nhập số điện thoại thì nhân viên thấy dưới vấn đề.
+10. `./test.sh`: 33 test tự động.
 
 ## 12. Hướng phát triển
 

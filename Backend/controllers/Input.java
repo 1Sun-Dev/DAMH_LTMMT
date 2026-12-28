@@ -17,6 +17,10 @@ final class Input {
     private static final String HIDDEN_CHARS = "[\\p{Cntrl}&&[^\\n\\t]]";
     /** Mã file là token base64url: chỉ chữ, số, '-' và '_'. Chặn luôn "../" hay "/" trên đường dẫn. */
     private static final String FILE_ID_PATTERN = "[A-Za-z0-9_-]{1,64}";
+    /** 8-20 ký tự: chữ số, có thể có +, khoảng trắng, chấm, gạch ngang. Ví dụ "0901 234 567", "+84-901.234.567". */
+    private static final String PHONE_PATTERN = "\\+?[0-9][0-9 .-]{6,18}[0-9]";
+    /** Kiểm tra kiểu "có chữ, có @, có dấu chấm sau @". Đủ để bắt gõ nhầm, không cố kiểm tra hết chuẩn email. */
+    private static final String EMAIL_PATTERN = "[^@\\s]+@[^@\\s]+\\.[^@\\s]+";
 
     private Input() {}
 
@@ -69,6 +73,30 @@ final class Input {
             return null;
         }
         return id;
+    }
+
+    /** Số điện thoại không bắt buộc: để trống thì "", có nhập thì phải đúng mẫu. */
+    static String phone(Request req, String key) {
+        String phone = clean(req.text(key));
+        if (phone.isEmpty()) {
+            return "";
+        }
+        if (phone.length() > Limits.PHONE || !phone.matches(PHONE_PATTERN)) {
+            throw new AppError(Errors.PHONE_INVALID);
+        }
+        return phone;
+    }
+
+    /** Email không bắt buộc, viết thường: " Lan@Gmail.com " -> "lan@gmail.com". */
+    static String email(Request req, String key) {
+        String email = clean(req.text(key)).toLowerCase(Locale.ROOT);
+        if (email.isEmpty()) {
+            return "";
+        }
+        if (email.length() > Limits.EMAIL || !email.matches(EMAIL_PATTERN)) {
+            throw new AppError(Errors.EMAIL_INVALID);
+        }
+        return email;
     }
 
     /** Mã file trên đường dẫn /files/<mã>. Sai mẫu thì null, service sẽ báo không tìm thấy. */

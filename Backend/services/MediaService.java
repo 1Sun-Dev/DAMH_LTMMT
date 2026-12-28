@@ -9,9 +9,12 @@ import entities.Role;
 import entities.Session;
 import entities.SessionStatus;
 import entities.User;
+import models.AgentModel;
+import models.CustomerModel;
 import models.Database;
 import models.MediaModel;
 import models.SessionModel;
+import net.WebSocketConnection;
 import utils.Json;
 import utils.TokenUtil;
 import java.io.IOException;
@@ -93,6 +96,45 @@ public final class MediaService {
     }
 
     /**
+     * Đổi ảnh đại diện: cùng 3 bước như gửi file vào chat, chỉ khác là phải là ảnh, tối đa 2 MB,
+     * và file thuộc về người dùng (owner) chứ không thuộc phiên chat nào.
+     */
+    public static Map<String, Object> uploadAvatar(User user, String mime, long size, InputStream body) throws IOException {
+        synchronized (Database.LOCK) {
+            String kind = MediaRules.kindOf(mime);
+            if (!kind.equals(MediaRules.IMAGE)) {
+                throw new AppError(Errors.AVATAR_IMAGE_ONLY, HttpStatus.UNSUPPORTED_TYPE);
+            }
+            MediaRules.checkSize(kind, size);
+            if (size > Config.maxAvatarBytes) {
+                throw new AppError(Errors.AVATAR_TOO_LARGE, HttpStatus.TOO_LARGE);
+            }
+            checkRate(user.id);
+        }
+
+        Path temp = MediaModel.receive(body, size);
+        if (temp == null) {
+            throw new AppError(Errors.FILE_INCOMPLETE);
+        }
+        String realMime;
+        try {
+            byte[] head = MediaModel.readHead(temp, MediaRules.HEAD_BYTES);
+            realMime = MediaRules.checkContent(head, MediaRules.IMAGE);
+        } catch (AppError | IOException e) {
+            MediaModel.discard(temp);
+            throw e;
+        }
+
+        synchronized (Database.LOCK) {
+            MediaFile file = newFile(user, null, MediaRules.IMAGE, realMime, size);
+            file.owner = user.id;
+            MediaModel.keep(temp, file);
+            ProfileService.setAvatar(user, connOf(user), file.id);
+            return Json.obj("ok", true, "avatar", file.id);
+        }
+    }
+
+    /**
      * Tìm file để xem. File không có và file không được phép xem đều báo cùng một câu,
      * để người ngoài không dò được mã nào là file có thật.
      */
@@ -105,8 +147,7 @@ public final class MediaService {
             if (file == null) {
                 throw new AppError(Errors.FILE_NOT_FOUND, HttpStatus.NOT_FOUND);
             }
-            Session session = SessionModel.findById(file.sessionId);
-            if (session == null || !canView(user, session)) {
+            if (!canOpen(user, file)) {
                 throw new AppError(Errors.FILE_NOT_FOUND, HttpStatus.NOT_FOUND);
             }
             return file;
@@ -115,6 +156,50 @@ public final class MediaService {
 
     public static Path pathOf(MediaFile file) {
         return MediaModel.fileOf(file.id);
+    }
+
+    /** File trong chat thì xét theo phiên; ảnh đại diện thì xét theo chủ ảnh. */
+    private static boolean canOpen(User user, MediaFile file) {
+        if (file.owner != null) {
+            return canViewAvatar(user, file.owner);
+        }
+        Session session = SessionModel.findById(file.sessionId);
+        return session != null && canView(user, session);
+    }
+
+    /**
+     * Ảnh đại diện chỉ cho "người đang làm việc cùng" xem:
+     *  - chính mình, và quản lý (xem được mọi người);
+     *  - nhân viên: ảnh đồng nghiệp, và ảnh của khách đã từng do mình phụ trách;
+     *  - khách: ảnh của nhân viên đã từng phụ trách mình. Khách không xem được ảnh của khách khác.
+     */
+    static boolean canViewAvatar(User user, String owner) {
+        if (user.id.equals(owner) || user.role == Role.MANAGER) {
+            return true;
+        }
+        boolean ownerIsStaff = AgentModel.findByUsername(owner) != null;
+        if (user.role == Role.AGENT) {
+            return ownerIsStaff || hasWorkedTogether(owner, user.id);
+        }
+        return ownerIsStaff && hasWorkedTogether(user.id, owner);
+    }
+
+    /** Có phiên nào giữa khách này và nhân viên này không (đang mở hay đã xong đều tính). */
+    private static boolean hasWorkedTogether(String customer, String agent) {
+        for (Session session : SessionModel.findAll()) {
+            if (customer.equals(session.customer) && agent.equals(session.agent)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Kết nối WebSocket đang mở của người này, để báo "đã đổi ảnh". Không mở trang thì null. */
+    private static WebSocketConnection connOf(User user) {
+        if (user.role == Role.CUSTOMER) {
+            return CustomerModel.findByUsername(user.id).conn;
+        }
+        return AgentModel.findByUsername(user.id).conn;
     }
 
     /** Ai xem được file của một phiên: khách chủ phiên, nhân viên đang phụ trách, và quản lý. */
@@ -158,7 +243,7 @@ public final class MediaService {
     private static MediaFile newFile(User user, Session session, String kind, String mime, long size) {
         MediaFile file = new MediaFile();
         file.id = TokenUtil.newToken();
-        file.sessionId = session.id;
+        file.sessionId = session == null ? null : session.id;
         file.kind = kind;
         file.mime = mime;
         file.size = size;

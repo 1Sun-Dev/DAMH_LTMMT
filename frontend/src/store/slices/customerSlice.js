@@ -5,7 +5,8 @@ import { removeUpload, uploadReducers } from '~/store/slices/uploadReducers';
 export const initialState = {
   view: 'loading', // loading | auth | ready
   connected: false,
-  account: null, // {username, name}
+  account: null, // {username, name, phone, email, avatar}
+  profileMessage: null, // câu báo trong hộp profile: {tone: ok | error | info, text}
   authReason: '', // vì sao phải đăng nhập lại, trang /login hiện câu này
   departments: [], // [{id, name, online, waiting}], rỗng nếu server chưa chia phòng
   department: '', // mã phòng khách vừa bấm, rỗng = chưa bấm. Đọc qua getViewedDepartment
@@ -42,6 +43,13 @@ const customerSlice = createSlice({
   initialState,
   reducers: {
     ...uploadReducers,
+    /** Server gửi lại profile vừa lưu. */
+    profileSaved(state, { payload }) {
+      state.account = { ...state.account, ...payload };
+    },
+    profileMessageChanged(state, { payload }) {
+      state.profileMessage = payload;
+    },
     connected(state) {
       state.connected = true;
     },
