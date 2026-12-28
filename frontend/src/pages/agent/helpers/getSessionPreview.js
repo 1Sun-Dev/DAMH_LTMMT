@@ -1,3 +1,5 @@
+import { attachmentLabel } from '~/utils/mediaRules';
+
 /** Tin gần nhất của người (bỏ dòng hệ thống). */
 export const getLastMessage = (session) => session.messages.findLast((message) => message.from !== 'system');
 
@@ -7,5 +9,6 @@ export function getSessionPreview(session) {
   if (session.typing) return 'Đang gõ…';
   const last = getLastMessage(session);
   if (!last) return session.issue;
-  return last.from === 'agent' ? `Bạn: ${last.text}` : last.text;
+  const text = last.attachment ? attachmentLabel(last.attachment.kind) : last.text; // tin chỉ có file thì không có chữ
+  return last.from === 'agent' ? `Bạn: ${text}` : text;
 }

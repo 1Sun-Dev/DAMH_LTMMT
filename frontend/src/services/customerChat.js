@@ -3,6 +3,7 @@ import { makeNotifier } from '~/services/noticeTimer';
 import { makeResender, newCid } from '~/services/outbox';
 import { makeSeenReporter } from '~/services/seenReporter';
 import { makeTypingNotifier } from '~/services/typingNotifier';
+import { makeUploader } from '~/services/uploader';
 import { customerActions as actions, getViewedSession, selectCustomer } from '~/store/slices/customerSlice';
 import { CUSTOMER_OPEN_CHAT, CUSTOMER_OUTBOX, CUSTOMER_TOKEN } from '~/utils/storageKeys';
 
@@ -62,6 +63,7 @@ export function createCustomerChat(store) {
     if (session?.status === 'active') socket.send({ type: 'typing', sessionId: session.id, typing: on });
   });
   const notify = makeNotifier((text) => dispatch(actions.noticeChanged(text)));
+  const uploader = makeUploader({ dispatch, actions, getToken: () => token, notify });
   const changeSession = (sid, changes) => dispatch(actions.sessionChanged({ sid, changes }));
 
   const askDepartments = () => socket.send({ type: 'departments' });
@@ -185,6 +187,13 @@ export function createCustomerChat(store) {
       sendMessage(item);
       typing.stop();
     },
+    /** Gửi ảnh/video vào cuộc đang xem. */
+    sendFile(file) {
+      const session = getCurrent();
+      if (session) uploader.send(session.id, file);
+    },
+    retryUpload: (cid) => uploader.retry(cid),
+    dismissUpload: (cid) => uploader.dismiss(cid),
     end: () => command({ type: 'end_session' }, 'chưa kết thúc được.'),
     /** Server lưu lời nhắn rồi kết thúc phiên, màn tự đổi theo tin 'status'. */
     leaveNote: (note) => command({ type: 'leave_note', ...note }, 'chưa gửi được lời nhắn.'),

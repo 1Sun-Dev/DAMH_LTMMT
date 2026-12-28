@@ -9,7 +9,14 @@ const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   plugins: [react()],
   resolve: { alias: { '~': path.resolve(ROOT_DIR, './src') } },
-  server: { proxy: { '/ws': { target: 'ws://localhost:8080', ws: true } } },
+  // Bản dev ở cổng 5173 chuyển WebSocket, tải file lên và xem file sang server Java ở cổng 8080
+  server: {
+    proxy: {
+      '/ws': { target: 'ws://localhost:8080', ws: true },
+      '/upload': 'http://localhost:8080',
+      '/files': 'http://localhost:8080',
+    },
+  },
   build: {
     outDir: '../web-dist',
     emptyOutDir: true,

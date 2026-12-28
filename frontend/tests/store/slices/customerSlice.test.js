@@ -87,3 +87,12 @@ test('hết hạn đăng nhập thì xoá sạch dữ liệu người trước v
   const state = run(...twoRooms, history, actions.departmentChosen('ky-thuat'), actions.messageQueued({ sid: 'b', cid: '1' }), actions.authShown('Hết hạn'));
   assert.deepEqual([state.view, state.account, state.department, state.sessions, state.outbox, state.history.sessions, state.authReason], ['auth', null, '', [], [], [], 'Hết hạn']);
 });
+
+test('khách gửi ảnh: tiến độ lên dần, tin có ảnh tới thì bỏ bong bóng đang gửi', () => {
+  const upload = { sid: 'a', cid: 'f1', kind: 'image', name: 'loi.jpg', size: 100 };
+  let state = run(...twoRooms, actions.uploadStarted(upload), actions.uploadProgressed({ cid: 'f1', progress: 75 }));
+  assert.equal(state.uploads[0].progress, 75);
+  state = reducer(state, receive('a', message(3, { cid: 'f1', text: '', attachment: { id: 'x', kind: 'image' } })));
+  assert.deepEqual(state.uploads, []);
+  assert.equal(find(state, 'a').messages[0].attachment.id, 'x');
+});

@@ -64,6 +64,7 @@ Khách khác tự đăng ký ngay ở `/login`. Đăng nhập xong hệ thống 
 | `sessions` | Phiên chat: khách nào, ai phụ trách, trạng thái, toàn bộ tin nhắn, đã xem tới đâu |
 | `notes` | Lời nhắn khách để lại |
 | `ratings` | Lịch sử chấm sao |
+| `media` | Ảnh, video đã gửi: thuộc phiên nào, loại thật, dung lượng, ai gửi. Nội dung file nằm riêng ở `data/uploads/<mã>` |
 
 - **Bật server:** đọc cả file vào RAM. **Lúc chạy:** đọc, sửa trong RAM; dữ liệu đổi thì 0,3 giây sau ghi lại cả file.
 - Ghi ra file tạm rồi mới đổi tên, nên mất điện giữa chừng không làm hỏng file cũ. Bấm Ctrl+C thì ghi nốt rồi mới tắt; bị tắt ngang thì có thể mất thay đổi trong khoảng 0,3 giây cuối.
@@ -252,7 +253,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `session_start` | Nhân viên | `session` {id, customerName, issue, customerOnline, seenByCustomer, seenByAgent, messages[]} | Được phân/chuyển một khách mới |
 | `session_removed` | Nhân viên | `sessionId`, `reason` | Phiên đã được chuyển đi |
 | `session_ended` | Nhân viên | `sessionId`, `by` | Phiên kết thúc |
-| `message` | Hai phía của phiên, quản lý đang xem | `sessionId`, `message` {id, from, name, text, ts, cid} | Tin mới. `from` = customer/agent/system |
+| `message` | Hai phía của phiên, quản lý đang xem | `sessionId`, `message` {id, from, name, text, ts, cid, `attachment`?} | Tin mới. `from` = customer/agent/system. Tin có ảnh/video thì `text` rỗng và có `attachment` {id, kind: image/video, mime, size} |
 | `typing` | Phía bên kia | `sessionId`, `typing` | Đang gõ |
 | `presence` | Phía bên kia | `sessionId`, `online` | Bên kia online/offline |
 | `queue` | Nhân viên, quản lý | `items[]` {sessionId, name, issue, department, since, online}; quản lý thêm `customer` (tên đăng nhập) | Hàng đợi của phòng mình; quản lý thì mọi phòng |
@@ -277,6 +278,27 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 3. Khi kết nối lại, client gửi `resume`. Server trả **toàn bộ lịch sử**, client vẽ lại từ đầu, bỏ khỏi outbox các tin đã có
    `cid` trong lịch sử, rồi gửi lại những tin còn lại.
 4. Server bỏ qua tin có `cid` đã gặp, nên một tin gửi lại hai lần cũng chỉ được lưu một lần. Phía client cũng bỏ qua tin có `id` đã vẽ.
+
+### Gửi ảnh, video (HTTP)
+
+Tin WebSocket tối đa 64 KB, còn video tới 25 MB, nên file đi bằng **HTTP** trên cùng cổng 8080. Người dùng bấm nút kẹp giấy,
+thấy thanh phần trăm, gửi xong thì ảnh hiện ngay trong khung chat của cả hai bên (qua tin `message` có `attachment` như trên).
+
+| Yêu cầu | Header | Trả về |
+|---|---|---|
+| `POST /upload?session=<mã phiên>`, phần thân là nội dung file | `Authorization: Bearer <token>`, `Content-Type` (loại file), `Content-Length`, `X-Client-Id` (mã tin, để gửi lại không bị trùng) | `200 {"ok": true, "fileId", "messageId"}`; gửi trùng thì `{"ok": true, "duplicate": true}` |
+| `GET /files/<mã file>` | `Authorization: Bearer <token>` | Nội dung file, `Content-Type` là loại thật đã kiểm tra |
+
+Lỗi trả JSON `{"error": "câu báo lỗi"}` kèm mã: 401 chưa đăng nhập/token sai · 403 sai vai trò, không phải phiên của mình, phiên đã kết thúc ·
+404 không có file hoặc không được xem (cùng một câu, để không dò được mã file) · 411 thiếu `Content-Length` · 413 quá lớn ·
+415 sai loại hoặc nội dung không đúng loại · 429 gửi quá 10 file/phút.
+
+Ai gửi, ai xem: khách và nhân viên đang phụ trách gửi được; khách chủ phiên, nhân viên phụ trách và quản lý xem được.
+Loại cho phép: ảnh JPG, PNG, GIF, WEBP ≤ 5 MB; video MP4, WEBM ≤ 25 MB (số chỉnh ở `configs/Config`).
+
+Vì sao token đi ở header mà không đặt lên URL: URL hay bị lưu vào lịch sử trình duyệt và log. Thẻ `<img>` không tự gửi header được,
+nên giao diện tải file bằng `fetch` (kèm token) rồi hiện qua địa chỉ `blob:` trong bộ nhớ; CSP của trang cho phép `blob:` ở `img-src`, `media-src`.
+Video chỉ tải khi người xem bấm "Xem video", để mở lại cuộc chat cũ không phải tải hàng chục MB.
 
 ## 5. Chi tiết tầng mạng (RFC 6455)
 
@@ -347,6 +369,7 @@ Máy đo: AMD Ryzen 7 6800H, RAM 16 GB, Windows 11, Java 17. **Client và server
 | Token khách | Hết hạn sau 24 giờ không hoạt động; bấm Thoát thì thu hồi ngay |
 | Chống spam | 5 tin/giây, dồn tối đa 20; cố gửi tiếp thì bị ngắt |
 | Log | Không in mật khẩu, token hay nội dung tin nhắn; chỉ in kết nối mới, cảnh báo và lỗi |
+| File tải lên | Kiểm tra loại và dung lượng **trước** khi nhận (dựa vào `Content-Length`); nhận từng khúc 64 KB vào file tạm, không đọc quá `Content-Length`; xem **byte đầu file** (magic number) để biết loại thật, trang web đổi đuôi thành `.png` bị chặn; tên file trên đĩa là mã ngẫu nhiên 32 ký tự, không dùng tên người dùng đặt nên không chèn được `../`; trả file kèm `nosniff` và CSP `default-src 'none'; sandbox`; tối đa 10 file/phút mỗi người |
 
 ### Phân quyền
 
@@ -357,6 +380,8 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 | Chọn phòng, vào hàng đợi, để lại lời nhắn, chấm sao | Có | Không | Không |
 | Xem lại chat cũ | Của chính mình | Không | Không |
 | Nhắn tin, đã xem, kết thúc | Cuộc của mình | Khách mình đang phụ trách | Không, chỉ xem |
+| Gửi ảnh, video | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
+| Xem ảnh, video đã gửi | Cuộc của mình, kể cả đã kết thúc | Khách mình đang phụ trách | Mọi cuộc |
 | Chọn khách trong hàng đợi | Không | Khách đang chờ ở phòng mình | Không |
 | Chuyển khách | Không | Khách mình đang phụ trách | Khách của bất kỳ ai |
 | Tạm nghỉ | Không | Có | Không |
@@ -367,6 +392,7 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 
 Chặn hai lớp: `middlewares/Auth` hỏi "vai trò này được dùng lệnh này không", service hỏi tiếp "cuộc chat này có phải của bạn không".
 Test 29 thử mọi lệnh với mọi vai trò; thêm lệnh mới mà quên khai báo quyền trong test là test trượt.
+Hai đường HTTP `/upload`, `/files/` khai báo quyền trong `routes/MediaRoutes` (qua `middlewares/TokenAuth`), test 32 thử với cả 3 vai trò và người lạ.
 
 Chi tiết từng lỗi đã sửa nằm trong `docs/security/`, mỗi lỗi một file.
 
@@ -442,11 +468,14 @@ Backend/
 5. Chuyển khách từ nv1 sang nv2.
 6. Tắt Wi-Fi máy B 10 giây rồi bật lại: khách tự kết nối lại, lịch sử còn nguyên. (Hoặc `Ctrl+C` server rồi chạy lại.)
 7. Kết thúc phiên, chấm sao trên máy B, mở `data/db.json` trên máy A, tìm bảng `ratings`.
-8. `./test.sh`: 29 test tự động.
+8. Gửi ảnh từ máy B (điện thoại chụp màn hình là có ảnh): bên nhân viên ảnh hiện ngay; thử đổi đuôi một file `.txt` thành `.png` rồi gửi để thấy server chặn.
+9. `./test.sh`: 32 test tự động.
 
 ## 12. Hướng phát triển
 
-- Gửi file/ảnh trong khung chat.
+- Gửi file khác ảnh/video (PDF, Word); tạo ảnh thu nhỏ để danh sách tải nhanh hơn.
+- Tua video bằng HTTP Range để xem video lớn mà không phải tải hết trước.
+- Dọn file của các phiên rất cũ, đặt hạn mức dung lượng cho mỗi khách.
 - Chatbot trả lời tự động khi chưa có nhân viên.
 - Mã hoá TLS (HTTPS/WSS).
 - Lưu trữ bằng cơ sở dữ liệu thay cho file JSON; tìm kiếm lịch sử, báo cáo thống kê.

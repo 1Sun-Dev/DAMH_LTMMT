@@ -29,6 +29,18 @@ public final class Errors {
     public static final String SEEN_INVALID = "Mã tin đã xem không hợp lệ";
     public static final String SESSION_ENDED = "Phiên đã kết thúc";
 
+    public static final String FILE_TYPE_INVALID = "Chỉ gửi được ảnh JPG, PNG, GIF, WEBP hoặc video MP4, WEBM";
+    public static final String FILE_CONTENT_MISMATCH = "Nội dung file không đúng là ảnh/video như đuôi file khai báo";
+    public static final String IMAGE_TOO_LARGE = "Ảnh quá lớn (tối đa 5 MB)";
+    public static final String VIDEO_TOO_LARGE = "Video quá lớn (tối đa 25 MB)";
+    public static final String FILE_EMPTY = "File trống";
+    public static final String FILE_SIZE_MISSING = "Thiếu dung lượng file (Content-Length)";
+    public static final String FILE_INCOMPLETE = "File gửi lên bị thiếu, hãy gửi lại";
+    public static final String FILE_NOT_FOUND = "Không tìm thấy file, hoặc bạn không có quyền xem";
+    public static final String UPLOAD_TOO_FAST = "Bạn gửi file quá nhanh, vui lòng chờ một chút";
+    public static final String NOT_FOUND = "Không tìm thấy";
+    public static final String METHOD_NOT_ALLOWED = "Phương thức không được hỗ trợ";
+
     public static final String NOT_IN_QUEUE = "Khách này không còn trong hàng đợi";
     public static final String CUSTOMER_OFFLINE = "Khách này đang mất kết nối";
     public static final String YOU_ARE_PAUSED = "Bạn đang tạm nghỉ, hãy bấm Nhận khách lại trước";

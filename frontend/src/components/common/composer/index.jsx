@@ -1,14 +1,20 @@
 import { useLayoutEffect, useRef } from 'react';
+import { PaperClipIcon } from '@heroicons/react/24/outline';
 import { PaperAirplaneIcon } from '@heroicons/react/24/solid';
 
 import { Button } from '~/components/ui/button';
+import { ACCEPT_MEDIA } from '~/utils/mediaRules';
 
 const MAX_HEIGHT = 140; // khớp max-h-composer
 const BORDER = 2; // scrollHeight không tính viền trên dưới
 
-/** Ô nhập tin. Chữ đang gõ do bên ngoài giữ, để nhân viên có bản nháp riêng cho từng khách. */
-export default function Composer({ value, onChange, onSend, label, maxLength = 2000 }) {
+/**
+ * Ô nhập tin. Chữ đang gõ do bên ngoài giữ, để nhân viên có bản nháp riêng cho từng khách.
+ * onAttach(file): có thì hiện nút kẹp giấy để gửi ảnh/video.
+ */
+export default function Composer({ value, onChange, onSend, onAttach, label, maxLength = 2000 }) {
   const input = useRef(null);
+  const filePicker = useRef(null);
 
   useLayoutEffect(() => {
     const el = input.current;
@@ -27,8 +33,22 @@ export default function Composer({ value, onChange, onSend, label, maxLength = 2
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
   };
 
+  const pickFile = (event) => {
+    const file = event.target.files[0];
+    event.target.value = ''; // chọn lại đúng file vừa chọn vẫn gửi được lần nữa
+    if (file) onAttach(file);
+  };
+
   return (
     <form onSubmit={submit} className="flex items-end gap-2 border-t border-line px-3 py-3 md:px-5">
+      {onAttach && (
+        <>
+          <input ref={filePicker} type="file" accept={ACCEPT_MEDIA} className="hidden" onChange={pickFile} />
+          <Button variant="ghost" size="icon" aria-label="Gửi ảnh hoặc video" title="Gửi ảnh (≤5 MB) hoặc video (≤25 MB)" onClick={() => filePicker.current.click()}>
+            <PaperClipIcon className="size-5" aria-hidden="true" />
+          </Button>
+        </>
+      )}
       <textarea
         ref={input}
         rows={1}

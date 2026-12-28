@@ -43,7 +43,7 @@ export default {
       spacing: { header: '64px', control: '44px', rail: '64px', column: '320px', door: '240px', knob: '8px', ticket: '136px', story: '200px', shape: '64vmin' },
       maxWidth: { content: '1120px', entry: '440px', bubble: 'min(80%, 60ch)', menu: '280px' },
       minHeight: { stage: '540px' },
-      maxHeight: { composer: '140px', demo: '480px', menu: '60vh' },
+      maxHeight: { composer: '140px', demo: '480px', menu: '60vh', media: '320px' },
       borderRadius: { pill: '9999px', input: '12px', tile: '20px', panel: '24px', bubble: '16px', shape: '26%' },
       boxShadow: { menu: '0 8px 24px rgb(var(--c-neutral) / 0.14)' },
     },

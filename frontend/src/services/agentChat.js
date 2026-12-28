@@ -3,6 +3,7 @@ import { makeNotifier } from '~/services/noticeTimer';
 import { makeResender, newCid } from '~/services/outbox';
 import { makeSeenReporter } from '~/services/seenReporter';
 import { makeTypingNotifier } from '~/services/typingNotifier';
+import { makeUploader } from '~/services/uploader';
 import { agentActions as actions, selectAgent } from '~/store/slices/agentSlice';
 import { AGENT_OUTBOX, AGENT_TOKEN } from '~/utils/storageKeys';
 
@@ -53,6 +54,7 @@ export function createAgentChat(store) {
   };
   const seen = makeSeenReporter(getOpenSession, 'agent', (sessionId, upTo) => socket.send({ type: 'seen', sessionId, upTo }));
   const notify = makeNotifier((text) => dispatch(actions.noticeChanged(text)));
+  const uploader = makeUploader({ dispatch, actions, getToken: () => token, notify });
   const changeSession = (sid, changes) => dispatch(actions.sessionChanged({ sid, changes }));
 
   function forget() {
@@ -160,6 +162,10 @@ export function createAgentChat(store) {
       sendMessage(item);
       typing.stop();
     },
+    /** Gửi ảnh/video cho khách của phiên sid. */
+    sendFile: (sid, file) => uploader.send(sid, file),
+    retryUpload: (cid) => uploader.retry(cid),
+    dismissUpload: (cid) => uploader.dismiss(cid),
     end: (sid) => command({ type: 'end_session', sessionId: sid }),
     transfer: (sid, to) => command({ type: 'transfer', sessionId: sid, to }),
     transferToDepartment: (sid, toDepartment) => command({ type: 'transfer', sessionId: sid, toDepartment }),

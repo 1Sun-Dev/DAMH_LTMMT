@@ -1,5 +1,7 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+import { removeUpload, uploadReducers } from '~/store/slices/uploadReducers';
+
 export const initialState = {
   view: 'loading', // loading | auth | ready
   connected: false,
@@ -11,6 +13,7 @@ export const initialState = {
   history: { department: '', sessions: [] }, // cuộc chat cũ của một phòng: [{id, createdAt, messages}]
   drafts: {}, // chữ đang gõ dở, riêng cho từng phòng -> không gửi nhầm phòng
   outbox: [], // tin chưa được server xác nhận: [{sid, cid, text}]
+  uploads: [], // ảnh, video đang gửi (xem uploadReducers.js)
   joining: false,
   joinError: '',
   notice: '',
@@ -37,6 +40,7 @@ const customerSlice = createSlice({
   name: 'customer',
   initialState,
   reducers: {
+    ...uploadReducers,
     connected(state) {
       state.connected = true;
     },
@@ -124,6 +128,7 @@ const customerSlice = createSlice({
       if (!session || session.messages.some((item) => item.id === message.id)) return;
       session.messages.push(message);
       if (message.cid) state.outbox = state.outbox.filter((item) => item.cid !== message.cid);
+      if (message.cid) removeUpload(state, message.cid); // tin có file đã tới: bỏ bong bóng "đang gửi"
       if (message.from !== 'agent') return;
       session.typing = false;
       if (getViewedSession(state)?.id !== sid) session.unread += 1;

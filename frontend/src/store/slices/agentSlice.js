@@ -1,5 +1,7 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+import { removeUpload, uploadReducers } from '~/store/slices/uploadReducers';
+
 export const initialState = {
   view: 'loading', // loading | login | desk
   connected: false,
@@ -10,6 +12,7 @@ export const initialState = {
   current: null, // id phiên đang mở
   drafts: {}, // chữ đang gõ dở, riêng cho từng phiên -> không gửi nhầm khách
   outbox: [], // [{sid, cid, text}]
+  uploads: [], // ảnh, video đang gửi (xem uploadReducers.js)
   queue: [],
   agents: [],
   notes: [], // lời nhắn chưa xử lý
@@ -39,6 +42,7 @@ const agentSlice = createSlice({
   name: 'agent',
   initialState,
   reducers: {
+    ...uploadReducers,
     connected(state) {
       state.connected = true;
     },
@@ -79,6 +83,7 @@ const agentSlice = createSlice({
         if (state.current !== sid) session.unread += 1;
       }
       if (message.cid) state.outbox = state.outbox.filter((item) => item.cid !== message.cid);
+      if (message.cid) removeUpload(state, message.cid); // tin có file đã tới: bỏ bong bóng "đang gửi"
     },
     messageQueued(state, { payload }) {
       state.outbox.push(payload);

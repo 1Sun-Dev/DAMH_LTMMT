@@ -15,6 +15,8 @@ final class Input {
     private static final String USERNAME_PATTERN = "[a-z0-9_.]{3,30}";
     /** Ký tự điều khiển không nhìn thấy được, trừ xuống dòng và tab. */
     private static final String HIDDEN_CHARS = "[\\p{Cntrl}&&[^\\n\\t]]";
+    /** Mã file là token base64url: chỉ chữ, số, '-' và '_'. Chặn luôn "../" hay "/" trên đường dẫn. */
+    private static final String FILE_ID_PATTERN = "[A-Za-z0-9_-]{1,64}";
 
     private Input() {}
 
@@ -54,7 +56,11 @@ final class Input {
 
     /** Mã do hệ thống sinh ra (phòng ban, phiên, tin nhắn). Thiếu hoặc dài bất thường thì coi như không có. */
     static String id(Request req, String key) {
-        String id = req.text(key);
+        return id(req.text(key));
+    }
+
+    /** Như trên, cho chữ lấy từ URL hay header của yêu cầu HTTP. */
+    static String id(String id) {
         if (id == null) {
             return null;
         }
@@ -63,6 +69,27 @@ final class Input {
             return null;
         }
         return id;
+    }
+
+    /** Mã file trên đường dẫn /files/<mã>. Sai mẫu thì null, service sẽ báo không tìm thấy. */
+    static String fileId(String raw) {
+        if (raw == null || !raw.matches(FILE_ID_PATTERN)) {
+            return null;
+        }
+        return raw;
+    }
+
+    /** Loại file trong header Content-Type: " Image/PNG; charset=x " -> "image/png". Thiếu thì null. */
+    static String mimeType(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String mime = raw;
+        int semicolon = mime.indexOf(';');
+        if (semicolon >= 0) {
+            mime = mime.substring(0, semicolon);
+        }
+        return mime.trim().toLowerCase(Locale.ROOT);
     }
 
     /** Tên đăng nhập có sẵn: " NV1 " -> "nv1". */
