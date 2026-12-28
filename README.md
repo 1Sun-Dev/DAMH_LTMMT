@@ -300,6 +300,9 @@ Vì sao token đi ở header mà không đặt lên URL: URL hay bị lưu vào 
 nên giao diện tải file bằng `fetch` (kèm token) rồi hiện qua địa chỉ `blob:` trong bộ nhớ; CSP của trang cho phép `blob:` ở `img-src`, `media-src`.
 Video chỉ tải khi người xem bấm "Xem video", để mở lại cuộc chat cũ không phải tải hàng chục MB.
 
+Khách chọn file ngay ở màn nhập vấn đề (lúc chưa có phiên): giao diện gửi `customer_join` trước, chữ đang gõ dở làm vấn đề
+(chưa gõ gì thì vấn đề là "📷 Ảnh" hoặc "🎬 Video"), nhận `joined` rồi mới gửi file vào phiên vừa tạo. Server không cần lệnh mới.
+
 ## 5. Chi tiết tầng mạng (RFC 6455)
 
 - **Bắt tay** (`WebSocketHandshake`): kiểm tra `GET /ws`, `Upgrade: websocket`, `Connection: Upgrade`,

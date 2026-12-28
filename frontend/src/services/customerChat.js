@@ -5,6 +5,7 @@ import { makeSeenReporter } from '~/services/seenReporter';
 import { makeTypingNotifier } from '~/services/typingNotifier';
 import { makeUploader } from '~/services/uploader';
 import { customerActions as actions, getViewedSession, selectCustomer } from '~/store/slices/customerSlice';
+import { attachmentLabel, checkMediaFile } from '~/utils/mediaRules';
 import { CUSTOMER_OPEN_CHAT, CUSTOMER_OUTBOX, CUSTOMER_TOKEN } from '~/utils/storageKeys';
 
 /** Tình hình các phòng (ai trực, mấy người chờ) đổi liên tục nên hỏi lại đều. */
@@ -22,6 +23,7 @@ export function createCustomerChat(store) {
   const getState = () => selectCustomer(store.getState());
   let token = localStorage.getItem(CUSTOMER_TOKEN);
   let pendingJoin = null;
+  let waitingFile = null; // { department, file }: file chọn ở màn nhập vấn đề, gửi ngay khi phiên được tạo
   let departmentsTimer = null;
   const typingTimers = new Map();
 
@@ -78,6 +80,20 @@ export function createCustomerChat(store) {
     resender.flush();
   }
 
+  /** Phiên vừa tạo xong: nếu khách đã chọn file lúc còn ở màn nhập vấn đề thì gửi luôn vào phiên này. */
+  function sendWaitingFile(session) {
+    if (!waitingFile || waitingFile.department !== session.department) return;
+    const { file } = waitingFile;
+    waitingFile = null;
+    uploader.send(session.id, file);
+  }
+
+  function join(form) {
+    pendingJoin = { type: 'customer_join', ...form };
+    dispatch(actions.joinStarted(form.issue));
+    socket.send(pendingJoin); // đang mất mạng thì open() sẽ gửi
+  }
+
   function finishJoin(department = pendingJoin.department) {
     pendingJoin = null;
     dispatch(actions.joined(department));
@@ -109,11 +125,17 @@ export function createCustomerChat(store) {
       askDepartments();
       if (!pendingJoin) return;
       // Rớt mạng đúng lúc vào hàng: server đã nhận rồi thì thôi, chưa thì gửi lại
-      if (message.openSessions.some((session) => session.department === pendingJoin.department)) finishJoin();
-      else socket.send(pendingJoin);
+      const opened = message.openSessions.find((session) => session.department === pendingJoin.department);
+      if (!opened) {
+        socket.send(pendingJoin);
+        return;
+      }
+      finishJoin();
+      sendWaitingFile(opened);
     },
     joined({ session }) {
       load(session);
+      sendWaitingFile(session);
       dispatch(actions.departmentChosen(session.department));
       finishJoin(session.department);
     },
@@ -144,6 +166,7 @@ export function createCustomerChat(store) {
         return;
       }
       pendingJoin = null;
+      waitingFile = null; // chưa vào được hàng thì cũng không gửi file
       dispatch(actions.joinFailed(message.message));
     },
   };
@@ -176,10 +199,19 @@ export function createCustomerChat(store) {
       dispatch(actions.draftChanged({ department, text }));
       if (getCurrent()?.status === 'active') typing.poke();
     },
-    join(form) {
-      pendingJoin = { type: 'customer_join', ...form };
-      dispatch(actions.joinStarted());
-      socket.send(pendingJoin); // đang mất mạng thì open() sẽ gửi
+    join,
+    /**
+     * Khách chọn ảnh/video ngay ở màn nhập vấn đề, lúc chưa có phiên: vào hàng đợi trước, phiên tạo xong thì tự gửi file.
+     * Chữ đang gõ dở thì làm vấn đề; chưa gõ gì thì vấn đề là "📷 Ảnh" hoặc "🎬 Video".
+     */
+    joinWithFile(department, file, text) {
+      const check = checkMediaFile(file);
+      if (check.error) {
+        notify(check.error);
+        return;
+      }
+      waitingFile = { department, file };
+      join({ issue: text.trim() || attachmentLabel(check.kind), department });
     },
     send(text) {
       const item = { sid: getCurrent().id, cid: newCid(), text };

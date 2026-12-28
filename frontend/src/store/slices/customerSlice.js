@@ -15,6 +15,7 @@ export const initialState = {
   outbox: [], // tin chưa được server xác nhận: [{sid, cid, text}]
   uploads: [], // ảnh, video đang gửi (xem uploadReducers.js)
   joining: false,
+  joiningText: '', // vấn đề vừa gửi, hiện tạm trong lúc chờ server tạo phiên
   joinError: '',
   notice: '',
 };
@@ -75,8 +76,9 @@ const customerSlice = createSlice({
     historyLoaded(state, { payload }) {
       state.history = payload;
     },
-    joinStarted(state) {
-      Object.assign(state, { joining: true, joinError: '' });
+    /** payload = vấn đề vừa gửi, hiện tạm trong bong bóng "đang gửi" tới khi server tạo xong phiên. */
+    joinStarted(state, { payload }) {
+      Object.assign(state, { joining: true, joinError: '', joiningText: payload ?? '' });
     },
     joinFailed(state, { payload }) {
       Object.assign(state, { joining: false, joinError: payload });

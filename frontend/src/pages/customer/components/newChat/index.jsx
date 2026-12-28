@@ -14,13 +14,13 @@ import { getViewedDepartment, selectCustomer } from '~/store/slices/customerSlic
 /** Khung chat trống của phòng chưa có cuộc nào. Tin đầu tiên khách gõ chính là vấn đề, gửi xong là vào hàng đợi. */
 export default function NewChat() {
   const customer = useSelector(selectCustomer);
-  const { account, connected, departments, drafts, joining, joinError, notice } = customer;
+  const { account, connected, departments, drafts, joining, joiningText, joinError, notice } = customer;
   const chat = useChat();
   const department = getViewedDepartment(customer);
   const selected = departments.find((item) => item.id === department);
   const past = useHistory(department);
   const draft = drafts[department] ?? '';
-  const pending = joining ? [{ cid: 'join', text: draft }] : [];
+  const pending = joining ? [{ cid: 'join', text: joiningText }] : [];
 
   const choose = (item) => {
     if (!joining) chat.chooseDepartment(item.id);
@@ -30,6 +30,10 @@ export default function NewChat() {
   };
   const send = (text) => {
     if (!joining && selected) chat.join({ issue: text.trim(), department });
+  };
+  /** Chưa có phiên: vào hàng đợi trước, phiên tạo xong thì file tự được gửi. */
+  const attach = (file) => {
+    if (!joining && selected) chat.joinWithFile(department, file, draft);
   };
 
   return (
@@ -42,7 +46,7 @@ export default function NewChat() {
         <Notice connected={connected} text={joinError || notice} />
         <DepartmentList value={department} onSelect={choose} className="grid-cols-2 border-b border-line p-3 md:hidden" />
         <MessageList key={department} past={past} messages={[]} pending={pending} mine="customer" note="Nhắn vấn đề của bạn, gửi xong là vào hàng đợi." />
-        <Composer value={joining ? '' : draft} label="Nhập vấn đề cần hỗ trợ" maxLength={ISSUE_MAX} onChange={change} onSend={send} />
+        <Composer value={joining ? '' : draft} label="Nhập vấn đề cần hỗ trợ" maxLength={ISSUE_MAX} onChange={change} onSend={send} onAttach={attach} />
       </ChatPane>
     </ChatLayout>
   );

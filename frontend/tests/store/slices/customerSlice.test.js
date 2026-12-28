@@ -96,3 +96,9 @@ test('khách gửi ảnh: tiến độ lên dần, tin có ảnh tới thì bỏ
   assert.deepEqual(state.uploads, []);
   assert.equal(find(state, 'a').messages[0].attachment.id, 'x');
 });
+
+test('đang vào hàng đợi thì giữ đúng vấn đề vừa gửi để hiện tạm, kể cả vấn đề tự đặt khi chỉ gửi ảnh', () => {
+  const state = run(actions.joinStarted('📷 Ảnh'));
+  assert.deepEqual([state.joining, state.joiningText], [true, '📷 Ảnh']);
+  assert.equal(run(actions.joinStarted()).joiningText, '');
+});
