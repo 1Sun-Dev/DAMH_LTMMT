@@ -57,3 +57,39 @@ test('tải lại trang: khách không mở vẫn còn số tin chưa xem, khác
   const state = run(actions.loggedIn({ me: {}, maxSessions: 3, autoOpen: true, sessions }));
   assert.deepEqual(state.sessions.map((item) => item.unread), [0, 2]);
 });
+
+test('gửi file: hiện tiến độ, lỗi thì giữ lại để gửi lại, tin có file tới thì bỏ bong bóng đang gửi', () => {
+  const upload = { sid: 'a', cid: 'f1', kind: 'image', name: 'anh.png', size: 100 };
+  let state = run(start('a'), actions.uploadStarted(upload), actions.uploadProgressed({ cid: 'f1', progress: 40 }));
+  assert.deepEqual([state.uploads.length, state.uploads[0].progress, state.uploads[0].error], [1, 40, null]);
+
+  state = reducer(state, actions.uploadFailed({ cid: 'f1', error: 'Ảnh quá lớn' }));
+  assert.equal(state.uploads[0].error, 'Ảnh quá lớn');
+  state = reducer(state, actions.uploadRetried('f1'));
+  assert.deepEqual([state.uploads[0].error, state.uploads[0].progress], [null, 0]);
+
+  const withFile = message(5, 'agent', { cid: 'f1', text: '', attachment: { id: 'x', kind: 'image' } });
+  state = reducer(state, actions.messageReceived({ sid: 'a', message: withFile }));
+  assert.equal(state.uploads.length, 0);
+  assert.equal(state.sessions[0].messages[0].attachment.kind, 'image');
+});
+
+test('bấm Bỏ thì file đang gửi biến mất', () => {
+  const state = run(actions.uploadStarted({ sid: 'a', cid: 'f2', kind: 'video', name: 'v.mp4', size: 1 }), actions.uploadDismissed('f2'));
+  assert.deepEqual(state.uploads, []);
+});
+
+test('lưu profile: gộp vào me, câu báo riêng của hộp profile', () => {
+  const state = run(
+    actions.loggedIn({ me: { username: 'nv1', name: 'An', role: 'agent' }, sessions: [], departments: [], maxSessions: 3 }),
+    actions.profileSaved({ name: 'An Nguyễn', phone: '0901', avatar: 'abc' }),
+    actions.profileMessageChanged({ tone: 'ok', text: 'Đã lưu' }),
+  );
+  assert.deepEqual([state.me.username, state.me.name, state.me.avatar, state.me.role], ['nv1', 'An Nguyễn', 'abc', 'agent']);
+  assert.equal(state.profileMessage.text, 'Đã lưu');
+});
+
+test('khách đổi profile: tên, ảnh, số điện thoại mới hiện ở phiên đó', () => {
+  const state = run(start('a'), actions.sessionChanged({ sid: 'a', changes: { customerName: 'Lan Anh', customerAvatar: 'x', customerPhone: '0901' } }));
+  assert.deepEqual([state.sessions[0].customerName, state.sessions[0].customerAvatar], ['Lan Anh', 'x']);
+});

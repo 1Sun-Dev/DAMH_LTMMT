@@ -11,6 +11,13 @@ import java.util.Locale;
 
 /** Phục vụ giao diện đã build trong thư mục web-dist/, chặn truy cập ra ngoài thư mục này. */
 final class StaticFiles {
+    /**
+     * Trang chỉ được tải code từ chính server này. Ảnh, video trong chat được tải bằng fetch (kèm token)
+     * rồi hiện qua địa chỉ blob: nằm trong bộ nhớ trình duyệt, nên phải cho phép blob: ở img-src và media-src.
+     */
+    private static final String CONTENT_SECURITY_POLICY =
+            "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' blob:; media-src 'self' blob:";
+
     private final Path webRoot;
 
     StaticFiles(Path webRoot) throws IOException {
@@ -66,7 +73,7 @@ final class StaticFiles {
                 + "Content-Length: " + body.length + "\r\n"
                 + "Cache-Control: no-cache\r\n"
                 + "X-Content-Type-Options: nosniff\r\n"
-                + "Content-Security-Policy: default-src 'self'; connect-src 'self' ws: wss:\r\n"
+                + "Content-Security-Policy: " + CONTENT_SECURITY_POLICY + "\r\n"
                 + "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.ISO_8859_1));
         if (!head) {

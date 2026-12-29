@@ -59,6 +59,15 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Quản lý thôi xem | `chat_unwatch` | `ManagerController.unwatchChat` | `ManagerService.unwatchChat` |
 | Quản lý giao khách | `chat_assign` | `ManagerController.assignChat` | `ManagerService.assignChat` → `TransferService.toAgentByManager` |
 | Quản lý mở, đóng mục Mạng | `monitor_start`, `monitor_stop` | `MonitorController` | `MonitorService.start` / `stop`; `MonitorJob` gửi số liệu mỗi giây |
+| Gửi ảnh, video (HTTP, không phải WebSocket) | `POST /upload` | `MediaController.upload` | `MediaService.upload`: kiểm tra (khóa) → nhận file vào file tạm (không khóa) → `MediaRules.checkContent` → `MediaModel.keep` → `ChatService.sendAttachment` |
+| Khách chọn ảnh ở màn nhập vấn đề (chưa có phiên) | `customer_join` rồi `POST /upload` | `CustomerController.join`, rồi `MediaController.upload` | Giao diện (`customerChat.joinWithFile`) vào hàng đợi trước, nhận `joined` thì mới gửi file; server dùng lại hai luồng có sẵn |
+| Sửa profile (tên, số điện thoại, email) | `profile_update` | `ProfileController.update` | `ProfileService.update` → `NotifyService.profileSaved`, `customerProfile` / `status` cho người làm việc cùng |
+| Đổi mật khẩu | `password_change` | `ProfileController.changePassword` | `ProfileService.changePassword` (băm ngoài khóa) → token mới, `NotifyService.passwordChanged` |
+| Đổi ảnh đại diện | `POST /avatar` | `MediaController.uploadAvatar` | `MediaService.uploadAvatar` → `ProfileService.setAvatar` (xóa ảnh cũ) |
+| Bỏ ảnh đại diện | `avatar_remove` | `ProfileController.removeAvatar` | `ProfileService.removeAvatar` |
+| Xem ảnh, video đã gửi | `GET /files/<mã>` | `MediaController.download` | `MediaService.open` (ai được xem) → `HttpExchange.sendFile` |
+
+Gửi file đi theo đường HTTP riêng vì tin WebSocket tối đa 64 KB: `net/WebServer` → `net/HttpHandler` → `express/HttpRouter` → `routes/MediaRoutes` → `middlewares/TokenAuth` → `controllers/MediaController` → `services/MediaService` → `models/MediaModel`. Cùng thứ tự các tầng như WebSocket, chỉ khác là `HttpRouter` không giữ ổ khóa chung suốt yêu cầu (nhận video mất vài giây), service tự khóa ở đoạn ngắn đụng dữ liệu.
 
 Ba việc không ai bấm, `jobs/` tự chạy mỗi giây:
 

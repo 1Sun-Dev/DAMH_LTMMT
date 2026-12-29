@@ -1,9 +1,12 @@
 import { ChatSocket } from '~/services/chatSocket';
 import { makeNotifier } from '~/services/noticeTimer';
+import { makeProfileClient } from '~/services/profileClient';
 import { makeResender, newCid } from '~/services/outbox';
 import { makeSeenReporter } from '~/services/seenReporter';
 import { makeTypingNotifier } from '~/services/typingNotifier';
+import { makeUploader } from '~/services/uploader';
 import { customerActions as actions, getViewedSession, selectCustomer } from '~/store/slices/customerSlice';
+import { attachmentLabel, checkMediaFile } from '~/utils/mediaRules';
 import { CUSTOMER_OPEN_CHAT, CUSTOMER_OUTBOX, CUSTOMER_TOKEN } from '~/utils/storageKeys';
 
 /** Tình hình các phòng (ai trực, mấy người chờ) đổi liên tục nên hỏi lại đều. */
@@ -21,6 +24,7 @@ export function createCustomerChat(store) {
   const getState = () => selectCustomer(store.getState());
   let token = localStorage.getItem(CUSTOMER_TOKEN);
   let pendingJoin = null;
+  let waitingFile = null; // { department, file }: file chọn ở màn nhập vấn đề, gửi ngay khi phiên được tạo
   let departmentsTimer = null;
   const typingTimers = new Map();
 
@@ -62,6 +66,17 @@ export function createCustomerChat(store) {
     if (session?.status === 'active') socket.send({ type: 'typing', sessionId: session.id, typing: on });
   });
   const notify = makeNotifier((text) => dispatch(actions.noticeChanged(text)));
+  const uploader = makeUploader({ dispatch, actions, getToken: () => token, notify });
+  const profile = makeProfileClient({
+    socket,
+    dispatch,
+    actions,
+    getToken: () => token,
+    setToken(newToken) {
+      token = newToken;
+      localStorage.setItem(CUSTOMER_TOKEN, newToken);
+    },
+  });
   const changeSession = (sid, changes) => dispatch(actions.sessionChanged({ sid, changes }));
 
   const askDepartments = () => socket.send({ type: 'departments' });
@@ -74,6 +89,20 @@ export function createCustomerChat(store) {
   function load(session) {
     dispatch(actions.sessionLoaded(session));
     resender.flush();
+  }
+
+  /** Phiên vừa tạo xong: nếu khách đã chọn file lúc còn ở màn nhập vấn đề thì gửi luôn vào phiên này. */
+  function sendWaitingFile(session) {
+    if (!waitingFile || waitingFile.department !== session.department) return;
+    const { file } = waitingFile;
+    waitingFile = null;
+    uploader.send(session.id, file);
+  }
+
+  function join(form) {
+    pendingJoin = { type: 'customer_join', ...form };
+    dispatch(actions.joinStarted(form.issue));
+    socket.send(pendingJoin); // đang mất mạng thì open() sẽ gửi
   }
 
   function finishJoin(department = pendingJoin.department) {
@@ -103,15 +132,22 @@ export function createCustomerChat(store) {
       localStorage.setItem(CUSTOMER_TOKEN, token);
       seen.resume();
       const openIds = message.openSessions.map((session) => session.id);
-      dispatch(actions.signedIn({ account: { username: message.username, name: message.name }, openIds, hasSession: message.hasSession }));
+      const { username, name, phone, email, avatar } = message;
+      dispatch(actions.signedIn({ account: { username, name, phone, email, avatar }, openIds, hasSession: message.hasSession }));
       askDepartments();
       if (!pendingJoin) return;
       // Rớt mạng đúng lúc vào hàng: server đã nhận rồi thì thôi, chưa thì gửi lại
-      if (message.openSessions.some((session) => session.department === pendingJoin.department)) finishJoin();
-      else socket.send(pendingJoin);
+      const opened = message.openSessions.find((session) => session.department === pendingJoin.department);
+      if (!opened) {
+        socket.send(pendingJoin);
+        return;
+      }
+      finishJoin();
+      sendWaitingFile(opened);
     },
     joined({ session }) {
       load(session);
+      sendWaitingFile(session);
       dispatch(actions.departmentChosen(session.department));
       finishJoin(session.department);
     },
@@ -136,17 +172,27 @@ export function createCustomerChat(store) {
       notify(message.message);
       resender.later();
     },
+    ...profile.handlers,
     error(message) {
+      if (profile.handleError(message.message)) return; // lỗi của hộp profile thì hiện trong hộp đó
       if (!pendingJoin) {
         notify(message.message);
         return;
       }
       pendingJoin = null;
+      waitingFile = null; // chưa vào được hàng thì cũng không gửi file
       dispatch(actions.joinFailed(message.message));
     },
   };
 
   return {
+    /** Ai đang xem: để tải ảnh, video bằng đúng token của màn này. */
+    viewer: 'customer',
+    saveProfile: profile.save,
+    changePassword: profile.changePassword,
+    uploadAvatar: profile.uploadAvatar,
+    removeAvatar: profile.removeAvatar,
+    clearProfileMessage: profile.clearMessage,
     start() {
       socket.start();
       departmentsTimer = setInterval(() => {
@@ -174,10 +220,19 @@ export function createCustomerChat(store) {
       dispatch(actions.draftChanged({ department, text }));
       if (getCurrent()?.status === 'active') typing.poke();
     },
-    join(form) {
-      pendingJoin = { type: 'customer_join', ...form };
-      dispatch(actions.joinStarted());
-      socket.send(pendingJoin); // đang mất mạng thì open() sẽ gửi
+    join,
+    /**
+     * Khách chọn ảnh/video ngay ở màn nhập vấn đề, lúc chưa có phiên: vào hàng đợi trước, phiên tạo xong thì tự gửi file.
+     * Chữ đang gõ dở thì làm vấn đề; chưa gõ gì thì vấn đề là "📷 Ảnh" hoặc "🎬 Video".
+     */
+    joinWithFile(department, file, text) {
+      const check = checkMediaFile(file);
+      if (check.error) {
+        notify(check.error);
+        return;
+      }
+      waitingFile = { department, file };
+      join({ issue: text.trim() || attachmentLabel(check.kind), department });
     },
     send(text) {
       const item = { sid: getCurrent().id, cid: newCid(), text };
@@ -185,6 +240,13 @@ export function createCustomerChat(store) {
       sendMessage(item);
       typing.stop();
     },
+    /** Gửi ảnh/video vào cuộc đang xem. */
+    sendFile(file) {
+      const session = getCurrent();
+      if (session) uploader.send(session.id, file);
+    },
+    retryUpload: (cid) => uploader.retry(cid),
+    dismissUpload: (cid) => uploader.dismiss(cid),
     end: () => command({ type: 'end_session' }, 'chưa kết thúc được.'),
     /** Server lưu lời nhắn rồi kết thúc phiên, màn tự đổi theo tin 'status'. */
     leaveNote: (note) => command({ type: 'leave_note', ...note }, 'chưa gửi được lời nhắn.'),

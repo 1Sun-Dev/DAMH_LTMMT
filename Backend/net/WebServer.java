@@ -31,6 +31,7 @@ public final class WebServer {
     private final int requestedPort;
     private final StaticFiles staticFiles;
     private final WebSocketConnection.Handler wsHandler;
+    private final HttpHandler httpHandler;
     private final Set<WebSocketConnection> connections = ConcurrentHashMap.newKeySet();
     private final AtomicInteger active = new AtomicInteger();
     private final AtomicInteger threadNo = new AtomicInteger();
@@ -47,10 +48,11 @@ public final class WebServer {
     private ServerSocket serverSocket;
     private volatile boolean running;
 
-    public WebServer(int port, Path webRoot, WebSocketConnection.Handler wsHandler) throws IOException {
+    public WebServer(int port, Path webRoot, WebSocketConnection.Handler wsHandler, HttpHandler httpHandler) throws IOException {
         this.requestedPort = port;
         this.staticFiles = new StaticFiles(webRoot);
         this.wsHandler = wsHandler;
+        this.httpHandler = httpHandler;
     }
 
     public void start() throws IOException {
@@ -152,7 +154,7 @@ public final class WebServer {
                     runWebSocket(s, in, out);
                 }
             } else {
-                staticFiles.serve(out, req.method, req.target, remote);
+                serveHttp(s, req, in, out, remote);
             }
         } catch (SocketException e) {
             // client đóng giữa chừng
@@ -162,6 +164,19 @@ public final class WebServer {
             if (!upgraded) {
                 closeQuietly(s);
             }
+        }
+    }
+
+    /**
+     * Yêu cầu HTTP thường: hỏi app trước (tải file lên /upload, xem file /files/...),
+     * app không nhận thì mới trả file giao diện trong web-dist/.
+     */
+    private void serveHttp(Socket s, HttpRequest req, InputStream in, OutputStream out, String remote) throws IOException {
+        String ip = s.getInetAddress().getHostAddress();
+        HttpExchange exchange = new HttpExchange(req, in, out, ip);
+        boolean handled = httpHandler.handle(exchange);
+        if (!handled) {
+            staticFiles.serve(out, req.method, req.target, remote);
         }
     }
 

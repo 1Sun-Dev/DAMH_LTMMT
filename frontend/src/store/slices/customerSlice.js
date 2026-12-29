@@ -1,9 +1,12 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+import { removeUpload, uploadReducers } from '~/store/slices/uploadReducers';
+
 export const initialState = {
   view: 'loading', // loading | auth | ready
   connected: false,
-  account: null, // {username, name}
+  account: null, // {username, name, phone, email, avatar}
+  profileMessage: null, // câu báo trong hộp profile: {tone: ok | error | info, text}
   authReason: '', // vì sao phải đăng nhập lại, trang /login hiện câu này
   departments: [], // [{id, name, online, waiting}], rỗng nếu server chưa chia phòng
   department: '', // mã phòng khách vừa bấm, rỗng = chưa bấm. Đọc qua getViewedDepartment
@@ -11,7 +14,9 @@ export const initialState = {
   history: { department: '', sessions: [] }, // cuộc chat cũ của một phòng: [{id, createdAt, messages}]
   drafts: {}, // chữ đang gõ dở, riêng cho từng phòng -> không gửi nhầm phòng
   outbox: [], // tin chưa được server xác nhận: [{sid, cid, text}]
+  uploads: [], // ảnh, video đang gửi (xem uploadReducers.js)
   joining: false,
+  joiningText: '', // vấn đề vừa gửi, hiện tạm trong lúc chờ server tạo phiên
   joinError: '',
   notice: '',
 };
@@ -37,6 +42,14 @@ const customerSlice = createSlice({
   name: 'customer',
   initialState,
   reducers: {
+    ...uploadReducers,
+    /** Server gửi lại profile vừa lưu. */
+    profileSaved(state, { payload }) {
+      state.account = { ...state.account, ...payload };
+    },
+    profileMessageChanged(state, { payload }) {
+      state.profileMessage = payload;
+    },
     connected(state) {
       state.connected = true;
     },
@@ -71,8 +84,9 @@ const customerSlice = createSlice({
     historyLoaded(state, { payload }) {
       state.history = payload;
     },
-    joinStarted(state) {
-      Object.assign(state, { joining: true, joinError: '' });
+    /** payload = vấn đề vừa gửi, hiện tạm trong bong bóng "đang gửi" tới khi server tạo xong phiên. */
+    joinStarted(state, { payload }) {
+      Object.assign(state, { joining: true, joinError: '', joiningText: payload ?? '' });
     },
     joinFailed(state, { payload }) {
       Object.assign(state, { joining: false, joinError: payload });
@@ -124,6 +138,7 @@ const customerSlice = createSlice({
       if (!session || session.messages.some((item) => item.id === message.id)) return;
       session.messages.push(message);
       if (message.cid) state.outbox = state.outbox.filter((item) => item.cid !== message.cid);
+      if (message.cid) removeUpload(state, message.cid); // tin có file đã tới: bỏ bong bóng "đang gửi"
       if (message.from !== 'agent') return;
       session.typing = false;
       if (getViewedSession(state)?.id !== sid) session.unread += 1;

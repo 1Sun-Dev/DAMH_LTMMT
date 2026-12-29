@@ -10,13 +10,16 @@ import { ChatPane } from '~/layouts/chatLayout';
 import TransferMenu from '~/pages/agent/components/agentChatPane/transferMenu';
 import { groupByDepartment } from '~/pages/agent/helpers';
 import { useChat } from '~/services/chatContext';
+import { formatContact } from '~/utils/formatContact';
 import { selectAgent } from '~/store/slices/agentSlice';
 
 /** Khung chat với một khách. onAsk mở hộp hỏi lại. */
 export default function AgentChatPane({ session, onAsk }) {
-  const { connected, notice, agents, queue, departments, me, maxSessions, outbox, drafts } = useSelector(selectAgent);
+  const { connected, notice, agents, queue, departments, me, maxSessions, outbox, uploads, drafts } = useSelector(selectAgent);
   const chat = useChat();
   const { id, customerName, closed } = session;
+  const contact = formatContact(session.customerPhone, session.customerEmail);
+  const subtitle = [session.issue, contact].filter(Boolean).join(' · '); // số điện thoại, email để gọi lại khách
 
   const askEnd = () =>
     onAsk({
@@ -31,7 +34,7 @@ export default function AgentChatPane({ session, onAsk }) {
       <Button variant="ghost" size="icon" aria-label="Về danh sách" className="md:hidden" onClick={() => chat.select(null)}>
         <ArrowLeftIcon className="size-5" aria-hidden="true" />
       </Button>
-      <Avatar name={customerName} online={connected && !closed && session.customerOnline} className="hidden md:grid" />
+      <Avatar name={customerName} image={session.customerAvatar} online={connected && !closed && session.customerOnline} className="hidden md:grid" />
     </>
   );
 
@@ -52,10 +55,10 @@ export default function AgentChatPane({ session, onAsk }) {
   );
 
   return (
-    <ChatPane title={customerName} subtitle={closed || session.issue} leading={leading} actions={actions}>
+    <ChatPane title={customerName} subtitle={closed || subtitle} leading={leading} actions={actions}>
       <Notice connected={connected} text={notice} />
-      <MessageList messages={session.messages} pending={outbox.filter((item) => item.sid === id)} mine="agent" note={session.note} typingName={session.typing ? customerName : null} closed={Boolean(closed)} seenUpTo={session.seenByCustomer} />
-      {!closed && <Composer value={drafts[id] ?? ''} label={`Nhắn cho ${customerName}`} onChange={(text) => chat.setDraft(id, text)} onSend={(text) => chat.send(id, text)} />}
+      <MessageList messages={session.messages} pending={outbox.filter((item) => item.sid === id)} mine="agent" note={session.note} typingName={session.typing ? customerName : null} closed={Boolean(closed)} seenUpTo={session.seenByCustomer} uploads={uploads.filter((item) => item.sid === id)} />
+      {!closed && <Composer value={drafts[id] ?? ''} label={`Nhắn cho ${customerName}`} onChange={(text) => chat.setDraft(id, text)} onSend={(text) => chat.send(id, text)} onAttach={(file) => chat.sendFile(id, file)} />}
     </ChatPane>
   );
 }

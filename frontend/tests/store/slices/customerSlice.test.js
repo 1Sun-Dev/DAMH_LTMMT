@@ -87,3 +87,24 @@ test('hết hạn đăng nhập thì xoá sạch dữ liệu người trước v
   const state = run(...twoRooms, history, actions.departmentChosen('ky-thuat'), actions.messageQueued({ sid: 'b', cid: '1' }), actions.authShown('Hết hạn'));
   assert.deepEqual([state.view, state.account, state.department, state.sessions, state.outbox, state.history.sessions, state.authReason], ['auth', null, '', [], [], [], 'Hết hạn']);
 });
+
+test('khách gửi ảnh: tiến độ lên dần, tin có ảnh tới thì bỏ bong bóng đang gửi', () => {
+  const upload = { sid: 'a', cid: 'f1', kind: 'image', name: 'loi.jpg', size: 100 };
+  let state = run(...twoRooms, actions.uploadStarted(upload), actions.uploadProgressed({ cid: 'f1', progress: 75 }));
+  assert.equal(state.uploads[0].progress, 75);
+  state = reducer(state, receive('a', message(3, { cid: 'f1', text: '', attachment: { id: 'x', kind: 'image' } })));
+  assert.deepEqual(state.uploads, []);
+  assert.equal(find(state, 'a').messages[0].attachment.id, 'x');
+});
+
+test('đang vào hàng đợi thì giữ đúng vấn đề vừa gửi để hiện tạm, kể cả vấn đề tự đặt khi chỉ gửi ảnh', () => {
+  const state = run(actions.joinStarted('📷 Ảnh'));
+  assert.deepEqual([state.joining, state.joiningText], [true, '📷 Ảnh']);
+  assert.equal(run(actions.joinStarted()).joiningText, '');
+});
+
+test('lưu profile của khách: gộp vào account', () => {
+  const signed = actions.signedIn({ account: { username: 'khach1', name: 'Lan', phone: '', email: '', avatar: null }, openIds: [], hasSession: false });
+  const state = run(signed, actions.profileSaved({ name: 'Lan Anh', email: 'lan@gmail.com' }));
+  assert.deepEqual([state.account.username, state.account.name, state.account.email], ['khach1', 'Lan Anh', 'lan@gmail.com']);
+});

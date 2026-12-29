@@ -31,6 +31,14 @@ public final class Config {
     /** Bị từ chối quá số này mà vẫn gửi thì ngắt kết nối. */
     public static int maxRejected = 50;
 
+    /** Dung lượng tối đa mỗi file. Câu báo lỗi trong Errors ghi 5 MB, 25 MB: đổi số ở đây thì sửa luôn câu đó. */
+    public static long maxImageBytes = 5 * 1024 * 1024;
+    public static long maxVideoBytes = 25 * 1024 * 1024;
+    /** Ảnh đại diện chỉ cần nhỏ. Câu báo lỗi AVATAR_TOO_LARGE ghi 2 MB. */
+    public static long maxAvatarBytes = 2 * 1024 * 1024;
+    /** Mỗi người gửi được bấy nhiêu file trong một phút, để không ai làm đầy ổ đĩa của server. */
+    public static int uploadsPerMinute = 10;
+
     /** Bao lâu gửi PING một lần, để đo RTT và phát hiện kết nối đã chết. */
     public static long pingMs = 5 * SECOND;
 

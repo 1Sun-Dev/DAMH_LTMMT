@@ -7,6 +7,11 @@ public final class Customer {
     // Lưu ở bảng customers
     public String username;
     public String name;
+    /** Không bắt buộc, "" = chưa nhập. Nhân viên đang chat với khách và quản lý thấy được, để gọi lại. */
+    public String phone = "";
+    public String email = "";
+    /** Mã file ảnh đại diện trong bảng media. null = chưa có, giao diện hiện chữ cái đầu. */
+    public String avatar;
     public String passwordHash;
     public String token;
     public long tokenExpiresAt;

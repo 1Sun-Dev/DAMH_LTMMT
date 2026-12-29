@@ -2,12 +2,14 @@ package services;
 
 import configs.Config;
 import entities.Agent;
+import entities.Customer;
 import entities.Department;
 import entities.Note;
 import entities.Role;
 import entities.Session;
 import entities.SessionStatus;
 import models.AgentModel;
+import models.CustomerModel;
 import models.DepartmentModel;
 import models.NoteModel;
 import models.QueueModel;
@@ -53,6 +55,7 @@ public final class ViewService {
         view.put("status", session.status.name().toLowerCase());
         view.put("position", QueueModel.positionOf(session.department, session.id));
         view.put("agentName", agent == null ? null : agent.name);
+        view.put("agentAvatar", agent == null ? null : agent.avatar);
         view.put("agentOnline", agent != null && agent.online);
         view.put("rating", session.rating);
         view.put("department", department.id);
@@ -101,7 +104,7 @@ public final class ViewService {
     public static Map<String, Object> sessionForAgent(Session session) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("id", session.id);
-        view.put("customerName", session.customerName);
+        view.putAll(customerContact(session));
         view.put("issue", session.issue);
         view.put("department", session.department);
         view.put("createdAt", session.createdAt);
@@ -112,12 +115,32 @@ public final class ViewService {
         return view;
     }
 
+    /**
+     * Tên, ảnh, số điện thoại, email của khách trong một phiên: chỉ gửi cho nhân viên phụ trách và quản lý,
+     * để gọi lại khi cần. Phiên của bản cũ chưa có tài khoản khách thì chỉ có tên.
+     */
+    public static Map<String, Object> customerContact(Session session) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("customerName", session.customerName);
+        Customer customer = null;
+        if (session.customer != null) {
+            customer = CustomerModel.findByUsername(session.customer);
+        }
+        view.put("customerAvatar", customer == null ? null : customer.avatar);
+        view.put("customerPhone", customer == null ? "" : customer.phone);
+        view.put("customerEmail", customer == null ? "" : customer.email);
+        return view;
+    }
+
     /** Thông tin gửi về ngay khi đăng nhập xong. */
     public static Map<String, Object> login(Agent agent) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("token", agent.token);
         view.put("username", agent.username);
         view.put("name", agent.name);
+        view.put("phone", agent.phone);
+        view.put("email", agent.email);
+        view.put("avatar", agent.avatar);
         view.put("role", agent.role.name().toLowerCase());
         view.put("department", agent.department);
         view.put("departmentName", departmentName(agent.department));
@@ -155,10 +178,12 @@ public final class ViewService {
         row.put("sessionId", session.id);
         row.put("customer", session.customer);
         row.put("name", session.customerName);
+        row.put("customerAvatar", customerContact(session).get("customerAvatar"));
         row.put("issue", session.issue);
         row.put("department", session.department);
         row.put("agent", agent.username);
         row.put("agentName", agent.name);
+        row.put("agentAvatar", agent.avatar);
         row.put("agentOnline", agent.online);
         return row;
     }
@@ -212,6 +237,7 @@ public final class ViewService {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("username", agent.username);
         row.put("name", agent.name);
+        row.put("avatar", agent.avatar);
         row.put("department", agent.department);
         row.put("online", agent.online);
         row.put("paused", agent.paused);
@@ -222,6 +248,8 @@ public final class ViewService {
     private static Map<String, Object> agentForManager(Agent agent) {
         Map<String, Object> row = agentForAgent(agent);
         row.put("disabled", agent.disabled);
+        row.put("phone", agent.phone); // số điện thoại, email của nhân viên chỉ quản lý thấy
+        row.put("email", agent.email);
         row.put("ratingAvg", averageRating(agent));
         row.put("ratingCount", agent.ratingCount);
         return row;

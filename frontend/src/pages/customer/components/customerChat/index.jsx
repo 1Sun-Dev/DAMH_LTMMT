@@ -15,6 +15,7 @@ import RequestPanel from '~/pages/customer/components/customerChat/requestPanel'
 import WaitingNotice from '~/pages/customer/components/customerChat/waitingNotice';
 import DepartmentList from '~/pages/customer/components/departmentList';
 import LeaveButton from '~/pages/customer/components/leaveButton';
+import MyProfile from '~/pages/customer/components/myProfile';
 import { getChatHeading, hasMetAgent } from '~/pages/customer/helpers';
 import { useHistory } from '~/pages/customer/hooks/useHistory';
 import { useChat } from '~/services/chatContext';
@@ -22,7 +23,7 @@ import { selectCustomer } from '~/store/slices/customerSlice';
 
 /** Cuộc chat của phòng đang xem: cột trái là phòng ban và yêu cầu của mình, bên phải là khung chat. */
 export default function CustomerChat({ session }) {
-  const { outbox, drafts, connected, notice } = useSelector(selectCustomer);
+  const { outbox, uploads, drafts, connected, notice } = useSelector(selectCustomer);
   const chat = useChat();
   const past = useHistory(session.department, session.id);
   const [ask, setAsk] = useState(null);
@@ -38,6 +39,7 @@ export default function CustomerChat({ session }) {
   const actions = (
     <>
       {!ended && <Button variant="outline" className="px-4" onClick={askEnd}>Kết thúc</Button>}
+      <MyProfile />
       <LeaveButton />
     </>
   );
@@ -45,15 +47,15 @@ export default function CustomerChat({ session }) {
   return (
     <ChatLayout>
       <RequestPanel session={session} onDepartment={choose} />
-      <ChatPane title={title} subtitle={subtitle} leading={active && <Avatar name={title} online={connected && session.agentOnline} />} actions={actions}>
+      <ChatPane title={title} subtitle={subtitle} leading={active && <Avatar name={title} image={session.agentAvatar} online={connected && session.agentOnline} />} actions={actions}>
         <Notice connected={connected} text={notice} />
         <DepartmentList value={session.department} onSelect={choose} className="auto-cols-max grid-flow-col overflow-x-auto border-b border-line p-2 md:hidden" />
         {session.status === 'waiting' && <WaitingNotice session={session} />}
         {session.status === 'waiting' && <NotePanel key={`note-${session.id}`} departmentOnline={session.deptOnline} />}
-        <MessageList key={`messages-${session.id}`} past={past} messages={session.messages} pending={pending} mine="customer" typingName={active && session.typing ? title : null} closed={ended} seenUpTo={session.seenByAgent} />
+        <MessageList key={`messages-${session.id}`} past={past} messages={session.messages} pending={pending} mine="customer" typingName={active && session.typing ? title : null} closed={ended} seenUpTo={session.seenByAgent} uploads={uploads.filter((item) => item.sid === session.id)} />
         {ended && hasMetAgent(session) && <RatingForm key={`rating-${session.id}`} rating={session.rating} />}
         {ended && !hasMetAgent(session) && <EndedPanel />}
-        {!ended && <Composer value={drafts[session.department] ?? ''} label="Nhập tin nhắn" onChange={(text) => chat.setDraft(session.department, text)} onSend={chat.send} />}
+        {!ended && <Composer value={drafts[session.department] ?? ''} label="Nhập tin nhắn" onChange={(text) => chat.setDraft(session.department, text)} onSend={chat.send} onAttach={chat.sendFile} />}
       </ChatPane>
       <ConfirmDialog ask={ask} onClose={() => setAsk(null)} />
     </ChatLayout>

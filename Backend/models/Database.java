@@ -48,7 +48,7 @@ public final class Database {
         savePlanned.set(false);
 
         try {
-            loadTables(readTables(dir));
+            loadTables(readTables(dir), dir);
         } catch (IOException e) {
             close();
             throw e;
@@ -81,13 +81,14 @@ public final class Database {
     }
 
     /** Bảng nào chưa có thì là null, model tự tạo dữ liệu mẫu. Phòng ban phải đọc trước vì bảng khác cần tới. */
-    private static void loadTables(Map<String, Object> tables) throws IOException {
+    private static void loadTables(Map<String, Object> tables, Path dir) throws IOException {
         DepartmentModel.load(tables.get("departments"));
         AgentModel.load(tables.get("agents"));
         CustomerModel.load(tables.get("customers"));
         SessionModel.load(tables.get("sessions"));
         NoteModel.load(tables.get("notes"));
         RatingModel.load(tables.get("ratings"));
+        MediaModel.load(tables.get("media"), dir);
         QueueModel.clear();
     }
 
@@ -127,6 +128,7 @@ public final class Database {
         tables.put("sessions", SessionModel.toJson());
         tables.put("notes", NoteModel.toJson());
         tables.put("ratings", RatingModel.toJson());
+        tables.put("media", MediaModel.toJson());
         return tables;
     }
 

@@ -12,6 +12,8 @@ public final class Limits {
     public static final int NOTE_TEXT = 1000;
     public static final int PASSWORD_MIN = 8;
     public static final int PASSWORD_MAX = 200;
+    public static final int PHONE = 20;
+    public static final int EMAIL = 100;
 
     private Limits() {}
 }

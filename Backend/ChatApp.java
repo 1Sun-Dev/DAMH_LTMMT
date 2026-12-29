@@ -2,11 +2,13 @@ import jobs.Jobs;
 import jobs.MonitorJob;
 import middlewares.RateLimiter;
 import models.Database;
+import express.HttpRouter;
 import express.Router;
 import net.NetStats;
 import net.WebServer;
 import routes.Routes;
 import services.LoginLockService;
+import services.MediaService;
 import services.RestoreService;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -23,9 +25,11 @@ public final class ChatApp {
         RateLimiter.reset();
         LoginLockService.reset();
         NetStats.reset();
+        MediaService.reset();
 
         Router router = Routes.create();
-        web = new WebServer(port, webDir, router);
+        HttpRouter httpRouter = Routes.createHttp();
+        web = new WebServer(port, webDir, router, httpRouter);
     }
 
     public void start() throws IOException {

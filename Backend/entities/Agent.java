@@ -9,6 +9,11 @@ public final class Agent {
     // Lưu ở bảng agents
     public String username;
     public String name;
+    /** Không bắt buộc, "" = chưa nhập. Chỉ quản lý thấy. */
+    public String phone = "";
+    public String email = "";
+    /** Mã file ảnh đại diện trong bảng media. null = chưa có. */
+    public String avatar;
     public String passwordHash;
     public Role role;
     /** Mã phòng ban. Quản lý thì null vì thấy mọi phòng. */

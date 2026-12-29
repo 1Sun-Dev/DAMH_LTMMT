@@ -48,3 +48,10 @@ test('dòng xem trước: đóng > đang gõ > tin cuối > vấn đề', () => 
   assert.equal(getSessionPreview({ ...session, typing: true, closed: 'x' }), 'Đã đóng');
   assert.equal(getSessionPreview({ ...session, messages: [] }), 'Hỏng máy');
 });
+
+test('dòng xem trước của tin chỉ có ảnh/video thì ghi Ảnh/Video thay cho chữ trống', () => {
+  const photo = { issue: 'x', messages: [{ from: 'customer', text: '', attachment: { kind: 'image' } }] };
+  assert.equal(getSessionPreview(photo), '📷 Ảnh');
+  const video = { issue: 'x', messages: [{ from: 'agent', text: '', attachment: { kind: 'video' } }] };
+  assert.equal(getSessionPreview(video), 'Bạn: 🎬 Video');
+});

@@ -51,11 +51,14 @@ Backend/
 │   ├── ChatRoutes.java           Gửi tin, đang gõ, đã xem, kết thúc, chuyển khách
 │   ├── NoteRoutes.java           Để lại lời nhắn, đánh dấu đã xử lý
 │   ├── ShiftRoutes.java          Nhân viên tạm nghỉ, nhận khách lại
-│   └── ManagerRoutes.java        Thêm, khóa nhân viên; xem và giao lại cuộc chat; giám sát mạng
+│   ├── ManagerRoutes.java        Thêm, khóa nhân viên; xem và giao lại cuộc chat; giám sát mạng
+│   ├── ProfileRoutes.java        Sửa profile, đổi mật khẩu, bỏ ảnh đại diện
+│   └── MediaRoutes.java          POST /upload gửi ảnh/video, POST /avatar đổi ảnh đại diện, GET /files/<mã> xem lại
 │
 ├── middlewares/                  CHẶN TRƯỚC KHI VÀO
 │   ├── Auth.java                 Khách, nhân viên hay quản lý? Không đúng thì chặn
-│   └── RateLimiter.java          Gửi quá nhanh thì chặn (như express-rate-limit)
+│   ├── RateLimiter.java          Gửi quá nhanh thì chặn (như express-rate-limit)
+│   └── TokenAuth.java            Cho yêu cầu HTTP: đọc token ở header Authorization (như middleware JWT)
 │
 ├── controllers/                  ĐỌC VÀ LÀM SẠCH req, GỌI SERVICE, TRẢ res
 │   ├── Input.java                Chuẩn hóa dữ liệu gửi lên (như Joi, Zod)
@@ -65,7 +68,9 @@ Backend/
 │   ├── NoteController.java
 │   ├── ShiftController.java
 │   ├── ManagerController.java
-│   └── MonitorController.java    Quản lý mở, đóng mục Mạng
+│   ├── MonitorController.java    Quản lý mở, đóng mục Mạng
+│   ├── ProfileController.java    Đọc tên, số điện thoại, email, mật khẩu cho trang profile
+│   └── MediaController.java      Nhận file tải lên, trả file về (HTTP)
 │
 ├── services/                     NGHIỆP VỤ, phần quan trọng nhất
 │   ├── AuthService.java          Đăng nhập chung mọi vai trò, khách đăng ký; vào lại bằng token
@@ -78,6 +83,9 @@ Backend/
 │   ├── HistoryService.java       Khách xem lại các cuộc chat cũ của mình
 │   ├── SessionService.java       Tìm và kết thúc phiên chat
 │   ├── ChatService.java          Gửi tin, chống trùng tin
+│   ├── MediaService.java         Gửi ảnh/video vào cuộc chat, đổi ảnh đại diện, ai được xem file nào
+│   ├── ProfileService.java       Profile của cả 3 vai trò: tên, số điện thoại, email, mật khẩu, ảnh
+│   ├── MediaRules.java           Loại file nào, nặng tối đa bao nhiêu, nội dung thật có đúng loại không
 │   ├── SeenService.java          Đã xem tới tin nào
 │   ├── TransferService.java      Chuyển khách sang người khác, phòng khác
 │   ├── RatingService.java        Chấm sao
@@ -97,6 +105,7 @@ Backend/
 │   ├── SessionModel.java         Phiên chat         → bảng sessions
 │   ├── NoteModel.java            Lời nhắn           → bảng notes
 │   ├── RatingModel.java          Đánh giá           → bảng ratings
+│   ├── MediaModel.java           Ảnh, video, ảnh đại diện → bảng media + thư mục data/uploads/
 │   ├── QueueModel.java           Hàng đợi, chỉ nằm trong RAM
 │   └── OldFiles.java             Gom dữ liệu bản cũ (nhiều file) vào db.json, chỉ chạy một lần
 │
@@ -106,6 +115,7 @@ Backend/
 │   ├── Session.java              Phiên chat: khách nào, ai phụ trách, các tin nhắn
 │   ├── Department.java           Phòng ban: mã, tên
 │   ├── Note.java                 Lời nhắn: tên, cách liên hệ, nội dung
+│   ├── MediaFile.java            Một ảnh/video: thuộc phiên nào, loại gì, nặng bao nhiêu
 │   ├── User.java                 Người đang kết nối là ai (như req.user)
 │   ├── Role.java                 3 vai trò: khách, nhân viên, quản lý
 │   ├── SessionStatus.java        Đang chờ, đang chat, đã xong
@@ -124,6 +134,7 @@ Backend/
 ├── constants/
 │   ├── Errors.java               Mọi câu báo lỗi
 │   ├── AppError.java             Lỗi báo cho người dùng: throw new AppError(...)
+│   ├── HttpStatus.java           Mã trạng thái HTTP (404, 413...) khi tải file
 │   └── Limits.java               Tên, tin nhắn dài tối đa bao nhiêu
 │
 ├── utils/
@@ -139,13 +150,18 @@ Backend/
 │   ├── Request.java              req
 │   ├── Response.java             res
 │   ├── Middleware.java           Khuôn của một middleware
-│   └── Controller.java           Khuôn của một controller
+│   ├── Controller.java           Khuôn của một controller
+│   ├── HttpRouter.java           app.post("/upload", ...) cho HTTP; không giữ khóa chung suốt yêu cầu
+│   ├── HttpMiddleware.java       Khuôn middleware HTTP: trả về người gọi
+│   └── HttpController.java       Khuôn controller HTTP
 │
 └── net/                          MẠNG TỰ VIẾT, phần lõi của môn học
     ├── WebServer.java            Mở cổng 8080, nhận kết nối TCP
     ├── HttpRequest.java          Đọc yêu cầu HTTP
     ├── HttpResponse.java         Trả lời HTTP
     ├── StaticFiles.java          Gửi file giao diện (như express.static)
+    ├── HttpExchange.java         Một yêu cầu HTTP của app: đọc phần thân có giới hạn, gửi file theo khúc
+    ├── HttpHandler.java          Chỗ nối: app nhận /upload, /files/; còn lại trả file giao diện
     ├── WebSocketHandshake.java   Bắt tay, đổi từ HTTP sang WebSocket
     ├── NetStats.java             Số liệu cả server: kết nối, frame, byte
     ├── ConnectionStats.java      Số liệu một kết nối, đo RTT

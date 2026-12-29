@@ -15,7 +15,7 @@ export default function ActiveChatList({ chats, departments, watchedId, onWatch 
           return (
             <li key={chat.sessionId}>
               <button type="button" aria-current={active} onClick={() => onWatch(chat.sessionId)} className={cn('flex w-full items-center gap-3 px-4 py-3 -outline-offset-2', active ? 'bg-primary-soft' : 'hover:bg-hover')}>
-                <Avatar name={chat.name} />
+                <Avatar name={chat.name} image={chat.customerAvatar} />
                 <PersonText name={chat.name} detail={`${owner}, ${getDepartmentName(departments, chat.department)}`} />
               </button>
             </li>

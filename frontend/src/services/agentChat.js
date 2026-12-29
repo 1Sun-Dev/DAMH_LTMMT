@@ -1,8 +1,10 @@
 import { ChatSocket } from '~/services/chatSocket';
 import { makeNotifier } from '~/services/noticeTimer';
+import { makeProfileClient } from '~/services/profileClient';
 import { makeResender, newCid } from '~/services/outbox';
 import { makeSeenReporter } from '~/services/seenReporter';
 import { makeTypingNotifier } from '~/services/typingNotifier';
+import { makeUploader } from '~/services/uploader';
 import { agentActions as actions, selectAgent } from '~/store/slices/agentSlice';
 import { AGENT_OUTBOX, AGENT_TOKEN } from '~/utils/storageKeys';
 
@@ -53,6 +55,17 @@ export function createAgentChat(store) {
   };
   const seen = makeSeenReporter(getOpenSession, 'agent', (sessionId, upTo) => socket.send({ type: 'seen', sessionId, upTo }));
   const notify = makeNotifier((text) => dispatch(actions.noticeChanged(text)));
+  const uploader = makeUploader({ dispatch, actions, getToken: () => token, notify });
+  const profile = makeProfileClient({
+    socket,
+    dispatch,
+    actions,
+    getToken: () => token,
+    setToken(newToken) {
+      token = newToken;
+      sessionStorage.setItem(AGENT_TOKEN, newToken);
+    },
+  });
   const changeSession = (sid, changes) => dispatch(actions.sessionChanged({ sid, changes }));
 
   function forget() {
@@ -81,8 +94,9 @@ export function createAgentChat(store) {
       token = message.token;
       sessionStorage.setItem(AGENT_TOKEN, token);
       seen.resume();
-      const { username, name, role, department, departments, maxSessions, sessions } = message;
-      dispatch(actions.loggedIn({ me: { username, name, role, department }, departments, maxSessions, sessions, autoOpen: canAutoOpen() }));
+      const { username, name, role, department, phone, email, avatar, departments, maxSessions, sessions } = message;
+      const me = { username, name, role, department, phone, email, avatar };
+      dispatch(actions.loggedIn({ me, departments, maxSessions, sessions, autoOpen: canAutoOpen() }));
       resender.flush();
       // Server quên những gì quản lý đang xem mỗi khi nối lại, nên phải xin xem lại
       const { watched } = getState();
@@ -106,6 +120,8 @@ export function createAgentChat(store) {
     message: (message) => dispatch(actions.messageReceived({ sid: message.sessionId, message: message.message })),
     typing: (message) => showTyping(message.sessionId, message.typing),
     seen: (message) => changeSession(message.sessionId, { seenByCustomer: message.upTo }),
+    /** Khách đổi tên, ảnh, số điện thoại, email. */
+    customer_profile: ({ type: _type, sessionId, ...changes }) => changeSession(sessionId, changes),
     presence: (message) => changeSession(message.sessionId, { customerOnline: message.online }),
     session_ended: (message) => changeSession(message.sessionId, { closed: `Phiên đã kết thúc bởi ${message.by}`, typing: false }),
     session_removed: (message) => changeSession(message.sessionId, { closed: message.reason, typing: false }),
@@ -127,13 +143,22 @@ export function createAgentChat(store) {
       notify(message.message);
       resender.later();
     },
+    ...profile.handlers,
     error(message) {
+      if (profile.handleError(message.message)) return; // lỗi của hộp profile thì hiện trong hộp đó
       picking = null; // khách đã có người khác nhận, hoặc vừa rời đi
       notify(message.message);
     },
   };
 
   return {
+    /** Ai đang xem: để tải ảnh, video bằng đúng token của màn này (quản lý cũng dùng token này). */
+    viewer: 'agent',
+    saveProfile: profile.save,
+    changePassword: profile.changePassword,
+    uploadAvatar: profile.uploadAvatar,
+    removeAvatar: profile.removeAvatar,
+    clearProfileMessage: profile.clearMessage,
     start: () => socket.start(),
     /** Rời trang: ngừng gửi lại, ngừng ghi outbox. Token vẫn giữ nên quay lại là vào đúng phiên. */
     stop() {
@@ -160,6 +185,10 @@ export function createAgentChat(store) {
       sendMessage(item);
       typing.stop();
     },
+    /** Gửi ảnh/video cho khách của phiên sid. */
+    sendFile: (sid, file) => uploader.send(sid, file),
+    retryUpload: (cid) => uploader.retry(cid),
+    dismissUpload: (cid) => uploader.dismiss(cid),
     end: (sid) => command({ type: 'end_session', sessionId: sid }),
     transfer: (sid, to) => command({ type: 'transfer', sessionId: sid, to }),
     transferToDepartment: (sid, toDepartment) => command({ type: 'transfer', sessionId: sid, toDepartment }),
