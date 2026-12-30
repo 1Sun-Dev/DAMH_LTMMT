@@ -19,6 +19,10 @@ public final class Agent {
     /** Mã phòng ban. Quản lý thì null vì thấy mọi phòng. */
     public String department;
     public boolean disabled;
+    /** Máy tự giao tối đa bao nhiêu khách. Quản lý chỉnh được. */
+    public int maxSessions;
+    /** Quản lý vừa đặt lại mật khẩu: phải tự đổi mật khẩu mới rồi mới được làm việc. */
+    public boolean mustChangePassword;
 
     // Chỉ nằm trong RAM
     public String token;

@@ -1,5 +1,6 @@
 package models;
 
+import configs.Config;
 import entities.Agent;
 import entities.Role;
 import utils.Json;
@@ -49,6 +50,7 @@ public final class AgentModel {
         agent.passwordHash = passwordHash;
         agent.role = role;
         agent.department = department;
+        agent.maxSessions = Config.maxSessionsPerAgent;
         agents.put(username, agent);
         return agent;
     }
@@ -125,6 +127,8 @@ public final class AgentModel {
         row.put("role", agent.role.name());
         row.put("department", agent.department);
         row.put("disabled", agent.disabled);
+        row.put("maxSessions", agent.maxSessions);
+        row.put("mustChangePassword", agent.mustChangePassword);
         row.put("phone", agent.phone);
         row.put("email", agent.email);
         row.put("avatar", agent.avatar);
@@ -147,6 +151,8 @@ public final class AgentModel {
         String hash = Json.str(row, "password");
         Agent agent = create(username, name, hash, role, department);
         agent.disabled = Json.bool(row, "disabled");
+        agent.maxSessions = (int) Json.num(row, "maxSessions", agent.maxSessions); // bản cũ chưa có thì giữ mức chung
+        agent.mustChangePassword = Json.bool(row, "mustChangePassword");
         agent.phone = textOrEmpty(row, "phone"); // dữ liệu bản cũ chưa có cột này
         agent.email = textOrEmpty(row, "email");
         agent.avatar = Json.str(row, "avatar");

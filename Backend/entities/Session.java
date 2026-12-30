@@ -23,11 +23,19 @@ public final class Session {
     public EndReason endReason;
     public long createdAt;
     public long endedAt;
+    /** Bắt đầu đứng chờ từ lúc nào. Bị trả về hàng đợi thì tính lại từ lúc đó. */
+    public long waitingSince;
+    /** Lần đầu được nhân viên nhận, để báo cáo tính thời gian chờ. 0 = chưa ai nhận. */
+    public long acceptedAt;
     public int rating;
     public String ratingComment = "";
     /** Mỗi phía đã đọc tới tin số mấy. 0 = chưa đọc tin nào. */
     public long seenByCustomer;
     public long seenByAgent;
+    /** Tin đang ghim. 0 = không ghim. */
+    public long pinnedId;
+    /** Nhân viên hiện tại nhận khách sau tin số mấy. Tin trước đó là của người khác nên không được thu hồi. */
+    public long agentSince;
     public final List<Map<String, Object>> messages = new ArrayList<>();
 
     // Chỉ nằm trong RAM

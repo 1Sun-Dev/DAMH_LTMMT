@@ -35,25 +35,33 @@ public final class CustomerService {
         QueueService.assignWaiting();
     }
 
-    /** Khách bấm Thoát: kết thúc mọi cuộc chat và hủy token, để người dùng máy sau không vào lại được. */
+    /** Khách bấm Thoát. */
     public static void leave(String username) {
         Customer customer = CustomerModel.findByUsername(username);
-        closeAll(SessionModel.findOpen(username));
+        signOut(customer, customer.name);
+    }
+
+    /** Kết thúc mọi cuộc chat và hủy token, để người dùng máy sau không vào lại được. Dùng chung với lúc bị chặn. */
+    static void signOut(Customer customer, String closedBy) {
+        closeAll(SessionModel.findOpen(customer.username), closedBy);
 
         CustomerTokenService.revoke(customer);
         customer.sessionId = null;
-        customer.conn.user = null;
+        // Bị chặn lúc đang offline thì không có kết nối nào
+        if (customer.conn != null) {
+            customer.conn.user = null;
+        }
         customer.conn = null;
         CustomerModel.save();
     }
 
-    private static void closeAll(List<Session> sessions) {
+    private static void closeAll(List<Session> sessions, String closedBy) {
         // Bỏ kết nối trước. Nếu không, đóng cuộc này xong hàng đợi có thể giao nhân viên cho cuộc sắp đóng tiếp theo
         for (Session session : sessions) {
             session.customerConn = null;
         }
         for (Session session : sessions) {
-            SessionService.close(session, EndReason.ENDED, session.customerName);
+            SessionService.close(session, EndReason.ENDED, closedBy);
         }
     }
 
@@ -61,7 +69,7 @@ public final class CustomerService {
         if (input == null) {
             return DepartmentModel.findDefault().id;
         }
-        if (!DepartmentModel.exists(input)) {
+        if (!DepartmentModel.isVisible(input)) {
             throw new AppError(Errors.DEPARTMENT_INVALID);
         }
         return input;
@@ -75,6 +83,7 @@ public final class CustomerService {
         session.issue = issue;
         session.department = department;
         session.createdAt = System.currentTimeMillis();
+        session.waitingSince = session.createdAt;
         session.customerConn = customer.conn;
 
         SessionModel.add(session);

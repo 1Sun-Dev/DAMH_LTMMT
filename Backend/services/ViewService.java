@@ -1,6 +1,5 @@
 package services;
 
-import configs.Config;
 import entities.Agent;
 import entities.Customer;
 import entities.Department;
@@ -32,15 +31,86 @@ public final class ViewService {
         return department.equals(agent.department);
     }
 
-    /** Danh sách phòng cho khách chọn. */
-    public static List<Object> departments() {
+    /**
+     * Danh sách phòng cho khách chọn, username là null nếu chưa đăng nhập.
+     * Phòng đã ẩn thì không hiện, trừ khi khách này đang có cuộc chat ở đó, để họ còn đường quay lại.
+     */
+    public static List<Object> departmentsForCustomer(String username) {
         List<Object> rows = new ArrayList<>();
         for (Department department : DepartmentModel.findAll()) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("id", department.id);
-            row.put("name", department.name);
-            row.put("online", QueueService.hasAgentOnline(department.id));
-            row.put("waiting", QueueModel.findByDepartment(department.id).size());
+            boolean chatting = username != null && SessionModel.findOpenIn(username, department.id) != null;
+            if (!department.hidden || chatting) {
+                rows.add(departmentRow(department));
+            }
+        }
+        return rows;
+    }
+
+    /** Nhân viên và quản lý thấy cả phòng đã ẩn, vì khách và đồng nghiệp ở đó vẫn còn. */
+    public static List<Object> departmentsForStaff() {
+        List<Object> rows = new ArrayList<>();
+        for (Department department : DepartmentModel.findAll()) {
+            Map<String, Object> row = departmentRow(department);
+            row.put("hidden", department.hidden);
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private static Map<String, Object> departmentRow(Department department) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", department.id);
+        row.put("name", department.name);
+        row.put("online", QueueService.hasAgentOnline(department.id));
+        row.put("waiting", QueueModel.findByDepartment(department.id).size());
+        return row;
+    }
+
+    // ----- Quản lý tra cứu chat đã kết thúc -----
+
+    public static List<Object> records(List<Session> sessions) {
+        List<Object> rows = new ArrayList<>();
+        for (Session session : sessions) {
+            rows.add(record(session));
+        }
+        return rows;
+    }
+
+    /** Một dòng kết quả, chưa kèm tin nhắn. */
+    public static Map<String, Object> record(Session session) {
+        Agent agent = AgentModel.findByUsername(session.agent);
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", session.id);
+        row.put("customer", session.customer);
+        row.put("customerName", session.customerName);
+        row.put("issue", session.issue);
+        row.put("departmentName", departmentName(session.department));
+        row.put("agentName", agent == null ? null : agent.name);
+        row.put("createdAt", session.createdAt);
+        row.put("endedAt", session.endedAt);
+        row.put("endReason", session.endReason == null ? null : session.endReason.name().toLowerCase());
+        row.put("rating", session.rating);
+        row.put("ratingComment", session.ratingComment);
+        return row;
+    }
+
+    /** Đủ để vẽ lại khung chat. */
+    public static Map<String, Object> recordWithMessages(Session session) {
+        Map<String, Object> row = record(session);
+        row.put("pinnedId", session.pinnedId);
+        row.put("messages", session.messages);
+        return row;
+    }
+
+    public static List<Object> blockedCustomers(List<Customer> customers) {
+        List<Object> rows = new ArrayList<>();
+        for (Customer customer : customers) {
+            Map<String, Object> row = Json.obj(
+                "username", customer.username,
+                "name", customer.name,
+                "reason", customer.blockReason,
+                "blockedAt", customer.blockedAt
+            );
             rows.add(row);
         }
         return rows;
@@ -74,6 +144,7 @@ public final class ViewService {
         view.put("issue", session.issue);
         view.put("seenByAgent", session.seenByAgent);
         view.put("seenByCustomer", session.seenByCustomer);
+        view.put("pinnedId", session.pinnedId);
         view.put("messages", session.messages);
         return view;
     }
@@ -100,6 +171,21 @@ public final class ViewService {
         return rows;
     }
 
+    /** Các cuộc khác của khách, gửi cho nhân viên đang tiếp: ghi rõ phòng nào và còn mở hay không. */
+    public static List<Object> historyForStaff(List<Session> sessions) {
+        List<Object> rows = new ArrayList<>();
+        for (Session session : sessions) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", session.id);
+            row.put("createdAt", session.createdAt);
+            row.put("departmentName", departmentName(session.department));
+            row.put("open", session.status != SessionStatus.ENDED);
+            row.put("messages", session.messages);
+            rows.add(row);
+        }
+        return rows;
+    }
+
     /** Toàn bộ phiên, gửi cho nhân viên. */
     public static Map<String, Object> sessionForAgent(Session session) {
         Map<String, Object> view = new LinkedHashMap<>();
@@ -109,8 +195,10 @@ public final class ViewService {
         view.put("department", session.department);
         view.put("createdAt", session.createdAt);
         view.put("customerOnline", session.customerConn != null);
+        view.put("agentSince", session.agentSince);
         view.put("seenByAgent", session.seenByAgent);
         view.put("seenByCustomer", session.seenByCustomer);
+        view.put("pinnedId", session.pinnedId);
         view.put("messages", session.messages);
         return view;
     }
@@ -144,8 +232,9 @@ public final class ViewService {
         view.put("role", agent.role.name().toLowerCase());
         view.put("department", agent.department);
         view.put("departmentName", departmentName(agent.department));
-        view.put("departments", departments());
-        view.put("maxSessions", Config.maxSessionsPerAgent);
+        view.put("mustChangePassword", agent.mustChangePassword);
+        view.put("departments", departmentsForStaff());
+        view.put("maxSessions", agent.maxSessions);
         view.put("sessions", sessionsOf(agent));
         return view;
     }
@@ -223,7 +312,7 @@ public final class ViewService {
             row.put("name", session.customerName);
             row.put("issue", session.issue);
             row.put("department", session.department);
-            row.put("since", session.createdAt);
+            row.put("since", session.waitingSince);
             row.put("online", session.customerConn != null);
             // Tên đăng nhập chỉ cho quản lý, để đếm một khách nhắn nhiều phòng là một người
             if (viewer.role == Role.MANAGER) {
@@ -239,9 +328,11 @@ public final class ViewService {
         row.put("name", agent.name);
         row.put("avatar", agent.avatar);
         row.put("department", agent.department);
-        row.put("online", agent.online);
+        // Đang bị bắt đổi mật khẩu thì chưa làm việc được, đồng nghiệp thấy như chưa online
+        row.put("online", agent.online && !agent.mustChangePassword);
         row.put("paused", agent.paused);
         row.put("load", agent.sessionIds.size());
+        row.put("max", agent.maxSessions);
         return row;
     }
 

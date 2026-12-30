@@ -58,17 +58,20 @@ Khách khác tự đăng ký ngay ở `/login`. Đăng nhập xong hệ thống 
 
 | Bảng | Có gì |
 |---|---|
-| `departments` | Phòng ban |
-| `agents` | Nhân viên, quản lý: mật khẩu đã băm, vai trò, phòng, có bị khóa không |
-| `customers` | Khách: mật khẩu đã băm, token và hạn của token |
+| `departments` | Phòng ban: tên, có đang ẩn không |
+| `agents` | Nhân viên, quản lý: mật khẩu đã băm, vai trò, phòng, có bị khóa không, có phải đổi mật khẩu không |
+| `customers` | Khách: mật khẩu đã băm, token và hạn của token, bị chặn lúc nào và vì sao |
 | `sessions` | Phiên chat: khách nào, ai phụ trách, trạng thái, toàn bộ tin nhắn, đã xem tới đâu |
 | `notes` | Lời nhắn khách để lại |
 | `ratings` | Lịch sử chấm sao |
 | `media` | Ảnh, video đã gửi: thuộc phiên nào, loại thật, dung lượng, ai gửi. Nội dung file nằm riêng ở `data/uploads/<mã>` |
+| `audit` | Nhật ký thao tác của quản lý, giữ 5000 dòng gần nhất |
+| `templates` | Câu trả lời mẫu |
+| `settings` | Giờ làm việc |
 
 - **Bật server:** đọc cả file vào RAM. **Lúc chạy:** đọc, sửa trong RAM; dữ liệu đổi thì 0,3 giây sau ghi lại cả file.
 - Ghi ra file tạm rồi mới đổi tên, nên mất điện giữa chừng không làm hỏng file cũ. Bấm Ctrl+C thì ghi nốt rồi mới tắt; bị tắt ngang thì có thể mất thay đổi trong khoảng 0,3 giây cuối.
-- **Muốn sửa tay** (ví dụ thêm phòng ban) thì tắt server trước, vì server đang chạy sẽ ghi đè. File sai cú pháp thì server không chạy và báo lỗi, không đè lên file của bạn.
+- **Muốn sửa tay**  thì tắt server trước, vì server đang chạy sẽ ghi đè. File sai cú pháp thì server không chạy và báo lỗi, không đè lên file của bạn.
 - `db.lock` để hai server không dùng chung một thư mục dữ liệu.
 - Dữ liệu của bản cũ (`agents.json`, `customers.json`, `sessions/`...) được gom vào `db.json` ở lần chạy đầu. File cũ vẫn để nguyên nhưng không dùng nữa.
 - `data/` không đưa lên git vì có mật khẩu đã băm và nội dung chat.
@@ -216,20 +219,36 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `customer_join` | Khách đã đăng nhập | `issue` (≤300), `department` (thiếu thì vào phòng đầu tiên) | Tạo phiên mới, vào cuối hàng đợi của phòng; `issue` thành tin nhắn đầu tiên của khách. Mỗi phòng khách chỉ có một phiên đang mở, nhưng mở được nhiều phòng cùng lúc |
 | `leave_note` | Khách đang chờ | `sessionId`, `contact` (≤100), `text` (≤1000) | Để lại lời nhắn và rời hàng đợi |
 | `resume` | Cả hai | `token` | Vào trang chat hoặc kết nối lại bằng token, nhận toàn bộ trạng thái |
-| `msg` | Cả hai | `sessionId`, `text` (≤2000), `cid` | Gửi tin. Khách không gửi `sessionId` thì là phiên mở gần nhất; gửi mã phiên của người khác thì bị từ chối. `cid` là mã do client sinh để chống trùng |
+| `msg` | Cả hai | `sessionId`, `text` (≤2000), `cid`, `replyTo` (mã tin gốc, có thể thiếu) | Gửi tin. `replyTo` là trả lời một tin trong cùng cuộc chat; tin gốc không còn thì vẫn gửi, bỏ phần trích. Khách không gửi `sessionId` thì là phiên mở gần nhất; gửi mã phiên của người khác thì bị từ chối. `cid` là mã do client sinh để chống trùng |
 | `typing` | Cả hai | `sessionId`, `typing` (bool) | Báo "đang gõ" |
 | `seen` | Cả hai | `sessionId`, `upTo` (mã tin) | Đã đọc tới tin `upTo`. Mã phải có thật và chỉ được tăng |
+| `react` | Cả hai | `sessionId`, `messageId`, `reaction` (heart, like, haha, wow, sad, angry) | Thả cảm xúc. Mỗi phía một cảm xúc cho mỗi tin; gửi tên khác là đổi, thiếu `reaction` là bỏ |
+| `recall` | Cả hai | `sessionId`, `messageId` | Thu hồi tin của chính mình: xoá hẳn chữ và file ở server. Không thu hồi được câu mở đầu, và tin của nhân viên phụ trách trước |
+| `pin` | Cả hai | `sessionId`, `messageId` | Ghim một tin cho cả hai bên thấy, mỗi cuộc chat một tin. `messageId` = 0 là bỏ ghim |
+| `customer_history` | Nhân viên, quản lý | `sessionId` | Các cuộc chat khác của khách ở phiên này, mọi phòng, tối đa 30 cuộc gần nhất. Nhân viên phải đang phụ trách phiên đó |
 | `end_session` | Cả hai | `sessionId` | Kết thúc một phiên (khách đang chờ thì rời hàng đợi). Phiên im lặng quá 15 phút thì server tự đóng |
 | `rate` | Khách | `sessionId`, `stars` (1–5), `comment` | Đánh giá, chỉ sau khi phiên kết thúc, mỗi phiên một lần |
-| `queue_pick` | Nhân viên | `sessionId` | Tự chọn một khách đang chờ ở phòng mình, không cần đúng thứ tự, được vượt mức 3 khách. Đang tạm nghỉ hoặc khách đang mất kết nối thì bị từ chối |
+| `queue_pick` | Nhân viên | `sessionId` | Tự chọn một khách đang chờ ở phòng mình, không cần đúng thứ tự, được vượt số khách tối đa của mình. Đang tạm nghỉ hoặc khách đang mất kết nối thì bị từ chối |
 | `transfer` | Nhân viên | `sessionId`, và `to` (username) hoặc `toDepartment` | Chuyển khách cho nhân viên khác, hoặc lên đầu hàng phòng khác. Khách đang có phiên khác ở phòng đó thì không chuyển được |
 | `set_paused` | Nhân viên | `paused` (bool) | Tạm nghỉ hoặc nhận khách lại. Đang nghỉ thì không nhận khách mới, khách đang chat vẫn giữ |
 | `note_done` | Nhân viên, quản lý | `noteId` | Đánh dấu lời nhắn đã xử lý |
 | `agent_create` | Quản lý | `username`, `name`, `password` (≥8), `department` | Thêm nhân viên |
+| `agent_update` | Quản lý | `username`, `name`, `department` | Sửa họ tên, chuyển phòng. Khách đang chat vẫn do người này tiếp cho xong |
+| `agent_reset_password` | Quản lý | `username`, `password` (≥8) | Đặt mật khẩu tạm: người đó bị đăng xuất ngay, đăng nhập lại thì phải đổi mật khẩu rồi mới dùng được lệnh khác |
 | `agent_set_disabled` | Quản lý | `username`, `disabled` | Khoá/mở khoá nhân viên; khoá thì bị đăng xuất ngay |
+| `agent_set_max` | Quản lý | `username`, `max` (1–20) | Số khách tối đa máy tự giao cho nhân viên này. Tăng thì khách đang chờ vào ngay; giảm thì không ai bị đuổi |
 | `chat_watch` | Quản lý | `sessionId` | Mở xem một cuộc chat đang diễn ra; từ lúc đó nhận cả tin mới |
 | `chat_unwatch` | Quản lý | — | Thôi xem |
 | `chat_assign` | Quản lý | `sessionId`, `to` (username) | Giao khách của bất kỳ nhân viên nào cho người khác. Người nhận phải online, không tạm nghỉ và chưa đủ khách |
+| `chat_search` | Quản lý | `from`, `to` (yyyy-MM-dd), `text`, `department`, `agent` (ba trường sau để trống được) | Tìm cuộc chat đã kết thúc, gõ không dấu cũng ra |
+| `chat_record` | Quản lý | `sessionId` | Đọc lại một cuộc đã kết thúc |
+| `report` | Quản lý | `from`, `to` (tối đa 92 ngày) | Xem báo cáo |
+| `audit` | Quản lý | — | Xem 200 dòng nhật ký gần nhất. Không có lệnh sửa hay xóa nhật ký |
+| `department_create`, `department_rename`, `department_hide` | Quản lý | `name`; `id`, `name`; `id`, `hidden` | Thêm, đổi tên, ẩn phòng ban. Phòng ẩn không nhận khách mới, cuộc đang mở vẫn chạy; phải còn ít nhất một phòng hiện |
+| `hours_save` | Quản lý | `enabled`, `days` ("1,2,3", 1 = thứ Hai), `open`, `close` ("08:00") | Đặt giờ làm việc |
+| `template_save`, `template_remove` | Quản lý | `id` (trống = thêm mới), `title`, `text`; `id` | Lưu, xóa câu trả lời mẫu |
+| `customer_block`, `customer_unblock` | Quản lý | `username`, `reason`; `username` | Chặn khách spam (đóng mọi cuộc chat, đăng xuất ngay), bỏ chặn |
+| `blocked_customers` | Quản lý | — | Danh sách khách đang bị chặn |
 | `monitor_start`, `monitor_stop` | Quản lý | — | Bắt đầu, thôi nhận số liệu mạng mỗi giây |
 | `logout` | Nhân viên, quản lý | — | Đăng xuất; khách của nhân viên được đưa lên đầu hàng đợi |
 | `leave` | Khách | — | Đăng xuất: kết thúc mọi phiên đang mở và thu hồi token |
@@ -243,14 +262,20 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | type | Gửi cho | Trường chính | Ý nghĩa |
 |---|---|---|---|
 | `history` | Khách | `department`, `sessions[]` {id, createdAt, messages} | Các cuộc chat cũ ở phòng đã hỏi, cũ trước mới sau |
-| `departments` | Người hỏi | `items[]` {id, name, online, waiting} | Danh sách phòng ban |
+| `departments` | Khách hỏi; nhân viên, quản lý khi phòng ban đổi | `items[]` {id, name, online, waiting}, khách có thêm `hours` {open, text}, nhân viên có thêm `hidden` trong từng phòng | Danh sách phòng ban, và bây giờ có trong giờ làm việc không |
 | `signed_in` | Người đăng nhập | `role` (customer/agent/manager), `token` | Đúng mật khẩu hoặc đăng ký xong. Trang đăng nhập cất token rồi chuyển sang `/chat` hoặc `/agent` |
 | `customer_ok` | Khách | `token`, `username`, `name`, `hasSession`, `openSessions[]` {id, department} | `resume` thành công. `hasSession` = true thì ngay sau đó có các tin `state`, mỗi phiên một tin, phiên mở gần nhất trước |
 | `joined` | Khách | `session` | Tạo phiên thành công |
 | `state` | Khách | `session` {id, status, position, agentName, agentOnline, rating, seenByAgent, seenByCustomer, messages[]} | Trạng thái đầy đủ khi kết nối lại |
 | `status` | Khách | `sessionId`, `status` (waiting/active/ended), `position`, `agentName`, `agentOnline`, `department`, `departmentName`, `deptOnline`, `endReason` (ended/abandoned/note/idle), `canRate` | Trạng thái thay đổi, vị trí trong hàng đợi của phòng. `state` và `joined` cũng có các trường này |
 | `note_saved` | Khách | — | Đã nhận lời nhắn |
-| `login_ok` | Nhân viên, quản lý | `token`, `name`, `role`, `department`, `departmentName`, `departments[]`, `maxSessions`, `sessions[]` | `resume` thành công, kèm các phiên đang mở |
+| `login_ok` | Nhân viên, quản lý | `token`, `name`, `role`, `department`, `departmentName`, `departments[]`, `maxSessions`, `mustChangePassword`, `sessions[]` | `resume` thành công, kèm các phiên đang mở. `mustChangePassword` = true thì giao diện hiện màn đổi mật khẩu |
+| `templates` | Nhân viên, quản lý | `items[]` {id, title, text} | Câu trả lời mẫu |
+| `hours` | Quản lý | `hours` {enabled, days, open, close} | Giờ làm việc đang đặt |
+| `chat_results`, `chat_record` | Quản lý | `total`, `items[]`; `session` kèm `messages[]` | Kết quả tra cứu (tối đa 50 cuộc mới nhất), và một cuộc mở ra đọc |
+| `report` | Quản lý | `report` {total, days[], departments[], agents[], comments[]} | Mỗi dòng có số cuộc, được tiếp, bỏ hàng, lời nhắn, thời gian chờ và trả lời trung bình, điểm sao |
+| `audit`, `blocked_customers` | Quản lý | `items[]` | Nhật ký thao tác; khách đang bị chặn |
+| `saved` | Quản lý | `kind`, `message` | Đã lưu xong một form ở mục Nhân viên hoặc Cài đặt |
 | `login_error` | Người đăng nhập | `message` | Sai tài khoản/mật khẩu (sai 5 lần thì bị ngắt) |
 | `resume_failed` | Cả hai | — | Token không hợp lệ hoặc hết hạn |
 | `session_start` | Nhân viên | `session` {id, customerName, issue, customerOnline, seenByCustomer, seenByAgent, messages[]} | Được phân/chuyển một khách mới |
@@ -261,16 +286,19 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `presence` | Phía bên kia | `sessionId`, `online` | Bên kia online/offline |
 | `queue` | Nhân viên, quản lý | `items[]` {sessionId, name, issue, department, since, online}; quản lý thêm `customer` (tên đăng nhập) | Hàng đợi của phòng mình; quản lý thì mọi phòng |
 | `notes` | Nhân viên, quản lý | `items[]` {id, department, name, contact, issue, text, ts} | Lời nhắn chưa xử lý của phòng mình; quản lý thì mọi phòng |
-| `agents` | Nhân viên, quản lý | `agents[]` {username, name, department, online, paused, load}; quản lý thêm `disabled`, `ratingAvg`, `ratingCount` | Trạng thái nhân viên |
+| `agents` | Nhân viên, quản lý | `agents[]` {username, name, department, online, paused, load, max}; quản lý thêm `disabled`, `ratingAvg`, `ratingCount` | Trạng thái nhân viên |
 | `active_chats` | Quản lý | `items[]` {sessionId, customer, name, issue, department, agent, agentName, agentOnline} | Mọi cuộc chat đang diễn ra, không kèm nội dung tin nhắn |
 | `chat_view` | Quản lý | `session` (như `session_start`) | Nội dung cuộc chat vừa mở xem |
-| `agent_saved` | Quản lý | `username` | Đã thêm hoặc khoá/mở khoá xong |
+| `agent_saved` | Quản lý | `username` | Đã thêm, khoá/mở khoá hoặc chỉnh số khách xong |
 | `rated` | Khách | `sessionId`, `stars` | Đã ghi nhận đánh giá |
 | `left` | Khách | — | Đã thoát, token không còn dùng được |
 | `rate_limited` | Người gửi | `message` | Gửi quá nhanh, tin bị từ chối (client tự gửi lại) |
 | `logged_out` | Nhân viên, quản lý | `message` nếu bị khoá | Đã đăng xuất |
 | `error` | Người gửi | `message` | Lỗi: JSON hỏng, thiếu quyền, tin quá dài... |
 | `seen` | Phía bên kia | `sessionId`, `upTo` | Bên kia đã đọc tới tin `upTo`, hiện "Đã xem" |
+| `message_changed` | Hai bên, quản lý đang xem | `sessionId`, `message` (đủ các trường, có thể có `reactions` {customer, agent}, `recalled`) | Tin cũ vừa đổi, thay tin cùng mã |
+| `pinned` | Hai bên, quản lý đang xem | `sessionId`, `messageId` | Đổi tin ghim, 0 là không ghim |
+| `customer_history` | Nhân viên, quản lý | `sessionId`, `sessions[]` {id, createdAt, departmentName, open, messages} | Các cuộc chat khác của khách, cũ trước mới sau |
 | `monitor` | Quản lý đang xem | `server`, `history[]` (60 giây), `connections[]`, `frames[]` (100 frame) | Số liệu mạng, mỗi giây một lần, chỉ có phần đầu của frame |
 | `profile_saved` | Chính người đó | `profile` {username, name, phone, email, avatar} | Đã lưu profile / đổi, bỏ ảnh |
 | `password_changed` | Chính người đó | `token` | Đổi mật khẩu xong, kèm token mới (token cũ hết dùng) |
@@ -402,10 +430,12 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 | Việc | Khách | Nhân viên | Quản lý |
 |---|---|---|---|
 | Chọn phòng, vào hàng đợi, để lại lời nhắn, chấm sao | Có | Không | Không |
-| Xem lại chat cũ | Của chính mình | Không | Không |
+| Xem lại chat cũ | Của chính mình | Mọi phòng, của khách mình đang phụ trách; hết phụ trách là hết xem | Của khách trong cuộc đang mở xem |
 | Nhắn tin, đã xem, kết thúc | Cuộc của mình | Khách mình đang phụ trách | Không, chỉ xem |
+| Thả cảm xúc, trả lời, ghim | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
+| Thu hồi tin | Tin của mình | Tin của mình, từ lúc nhận khách | Không |
 | Gửi ảnh, video | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
-| Xem ảnh, video đã gửi | Cuộc của mình, kể cả đã kết thúc | Khách mình đang phụ trách | Mọi cuộc |
+| Xem ảnh, video đã gửi | Cuộc của mình, kể cả đã kết thúc | Khách mình đang phụ trách, kể cả ở cuộc cũ | Mọi cuộc |
 | Sửa profile, đổi mật khẩu, đổi ảnh đại diện | Của mình | Của mình | Của mình |
 | Xem ảnh đại diện | Nhân viên từng phụ trách mình | Đồng nghiệp, khách từng phụ trách | Mọi người |
 | Xem số điện thoại, email | — | Khách đang chat với mình | Mọi người |
@@ -414,11 +444,16 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 | Tạm nghỉ | Không | Có | Không |
 | Hàng đợi, lời nhắn | Không | Phòng mình | Mọi phòng |
 | Xem cuộc chat của người khác | Không | Không | Có, khi đang diễn ra |
-| Thêm, khóa nhân viên; xem điểm sao | Không | Không | Có |
+| Thêm, khóa nhân viên; chỉnh số khách tối đa; xem điểm sao | Không | Không | Có |
+| Sửa nhân viên, đặt lại mật khẩu cho nhân viên | Không | Không | Có, trừ tài khoản quản lý |
+| Tra cứu chat đã kết thúc, báo cáo, nhật ký thao tác | Không | Không | Có |
+| Phòng ban, giờ làm việc, chặn khách | Không | Không | Có |
+| Câu trả lời mẫu | Không | Dùng | Soạn |
 | Giám sát mạng | Không | Không | Có |
 
 Chặn hai lớp: `middlewares/Auth` hỏi "vai trò này được dùng lệnh này không", service hỏi tiếp "cuộc chat này có phải của bạn không".
 Test 29 thử mọi lệnh với mọi vai trò; thêm lệnh mới mà quên khai báo quyền trong test là test trượt.
+Nhân viên vừa được đặt lại mật khẩu chỉ gọi được `password_change` và `logout` (`Auth.beforePasswordChange`, `Auth.staffLeaving`).
 Hai đường HTTP `/upload`, `/files/` khai báo quyền trong `routes/MediaRoutes` (qua `middlewares/TokenAuth`), test 32 thử với cả 3 vai trò và người lạ.
 
 Chi tiết từng lỗi đã sửa nằm trong `docs/security/`, mỗi lỗi một file.
@@ -473,8 +508,8 @@ Backend/
 ### Quy tắc phân công
 
 - Mỗi phòng ban một hàng đợi. Khách mới vào **cuối** hàng của phòng đã chọn. Mỗi khi có thay đổi (khách mới, nhân viên online, phiên kết thúc, chuyển phiên),
-  server lấy khách **đầu** hàng đợi giao cho nhân viên **online, không tạm nghỉ** của phòng đó đang có **ít phiên nhất** (tối đa 3).
-  Ai cũng đủ 3 khách thì nhân viên bấm thẳng vào khách đang chờ để nhận thêm, không phải đóng cuộc chat nào.
+  server lấy khách **đầu** hàng đợi giao cho nhân viên **online, không tạm nghỉ** của phòng đó đang có **ít phiên nhất** (tối đa 3, quản lý chỉnh riêng từng người được).
+  Ai cũng đủ khách thì nhân viên bấm thẳng vào khách đang chờ để nhận thêm, không phải đóng cuộc chat nào.
   Bằng số phiên thì giao cho người **lâu nhất chưa nhắn tin** (`lastActiveAt`, cập nhật khi nhân viên gửi tin hoặc nhận khách).
 - Nhân viên tạm nghỉ không được giao thêm khách, kể cả do đồng nghiệp chuyển hay quản lý giao. Cả phòng đều nghỉ thì khách thấy
   phòng chưa có ai trực và để lại lời nhắn được. Đăng xuất là hết trạng thái nghỉ; rớt mạng thì vẫn giữ.
@@ -497,7 +532,7 @@ Backend/
 7. Kết thúc phiên, chấm sao trên máy B, mở `data/db.json` trên máy A, tìm bảng `ratings`.
 8. Gửi ảnh từ máy B (điện thoại chụp màn hình là có ảnh): bên nhân viên ảnh hiện ngay; thử đổi đuôi một file `.txt` thành `.png` rồi gửi để thấy server chặn.
 9. Bấm ảnh đại diện để mở profile: đổi ảnh bên khách thì bên nhân viên thấy ngay; nhập số điện thoại thì nhân viên thấy dưới vấn đề.
-10. `./test.sh`: 33 test tự động.
+10. `./test.sh`: 44 test tự động.
 
 ## 12. Hướng phát triển
 
@@ -506,8 +541,9 @@ Backend/
 - Dọn file của các phiên rất cũ, đặt hạn mức dung lượng cho mỗi khách.
 - Chatbot trả lời tự động khi chưa có nhân viên.
 - Mã hoá TLS (HTTPS/WSS).
-- Lưu trữ bằng cơ sở dữ liệu thay cho file JSON; tìm kiếm lịch sử, báo cáo thống kê.
-- Quản lý đổi mật khẩu nhân viên; một nhân viên thuộc nhiều phòng.
+- Lưu trữ bằng cơ sở dữ liệu thay cho file JSON.
+- Một nhân viên thuộc nhiều phòng; khách tự lấy lại mật khẩu.
+- Khách bị chặn vẫn đăng ký được tài khoản khác: giới hạn số tài khoản mới theo địa chỉ IP.
 - Dùng NIO/`Selector` hoặc virtual thread (JDK 21) để phục vụ hàng chục nghìn kết nối.
 - Kiểm tra header `Origin`.
 - Thử tải từ máy khác qua LAN để có cả độ trễ mạng thật.

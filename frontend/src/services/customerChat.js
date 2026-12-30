@@ -1,4 +1,5 @@
 import { ChatSocket } from '~/services/chatSocket';
+import { makeMessageClient } from '~/services/messageClient';
 import { makeNotifier } from '~/services/noticeTimer';
 import { makeProfileClient } from '~/services/profileClient';
 import { makeResender, newCid } from '~/services/outbox';
@@ -50,7 +51,7 @@ export function createCustomerChat(store) {
     message: (message) => handlers[message.type]?.(message),
   });
 
-  const sendMessage = (item) => socket.send({ type: 'msg', sessionId: item.sid, text: item.text, cid: item.cid });
+  const sendMessage = (item) => socket.send({ type: 'msg', sessionId: item.sid, text: item.text, cid: item.cid, replyTo: item.replyTo });
   const resender = makeResender(() => {
     const { sessions, outbox } = getState();
     return outbox.filter((item) => sessions.some((session) => session.id === item.sid && isOpen(session)));
@@ -67,6 +68,7 @@ export function createCustomerChat(store) {
   });
   const notify = makeNotifier((text) => dispatch(actions.noticeChanged(text)));
   const uploader = makeUploader({ dispatch, actions, getToken: () => token, notify });
+  const messages = makeMessageClient({ socket, dispatch, actions, notify });
   const profile = makeProfileClient({
     socket,
     dispatch,
@@ -124,7 +126,7 @@ export function createCustomerChat(store) {
   }
 
   const handlers = {
-    departments: (message) => dispatch(actions.departmentsLoaded(message.items)),
+    departments: (message) => dispatch(actions.departmentsLoaded({ items: message.items, hours: message.hours })),
     history: ({ department, sessions }) => dispatch(actions.historyLoaded({ department, sessions })),
     /** Token đúng, đã vào. hasSession = true thì server gửi tiếp mỗi cuộc chat một tin "state". */
     customer_ok(message) {
@@ -159,6 +161,8 @@ export function createCustomerChat(store) {
       load(session);
     },
     left: () => forget(),
+    /** Bị quản lý chặn. */
+    logged_out: (message) => forget(message.message),
     resume_failed() {
       forget('Phiên đăng nhập đã hết hạn. Đăng nhập lại để chat tiếp.');
     },
@@ -173,6 +177,7 @@ export function createCustomerChat(store) {
       resender.later();
     },
     ...profile.handlers,
+    ...messages.handlers,
     error(message) {
       if (profile.handleError(message.message)) return; // lỗi của hộp profile thì hiện trong hộp đó
       if (!pendingJoin) {
@@ -188,6 +193,7 @@ export function createCustomerChat(store) {
   return {
     /** Ai đang xem: để tải ảnh, video bằng đúng token của màn này. */
     viewer: 'customer',
+    ...messages.commands,
     saveProfile: profile.save,
     changePassword: profile.changePassword,
     uploadAvatar: profile.uploadAvatar,
@@ -234,8 +240,9 @@ export function createCustomerChat(store) {
       waitingFile = { department, file };
       join({ issue: text.trim() || attachmentLabel(check.kind), department });
     },
-    send(text) {
-      const item = { sid: getCurrent().id, cid: newCid(), text };
+    /** replyTo = mã tin đang trả lời, không có thì là tin thường. */
+    send(text, replyTo) {
+      const item = { sid: getCurrent().id, cid: newCid(), text, replyTo };
       dispatch(actions.messageQueued(item));
       sendMessage(item);
       typing.stop();

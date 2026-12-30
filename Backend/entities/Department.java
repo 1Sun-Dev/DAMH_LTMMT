@@ -4,4 +4,6 @@ package entities;
 public final class Department {
     public String id;
     public String name;
+    /** Đã ẩn: khách mới không vào được, cuộc chat cũ vẫn còn. */
+    public boolean hidden;
 }

@@ -1,7 +1,8 @@
 import { Squares2X2Icon } from '@heroicons/react/24/outline';
 import { useCallback, useState } from 'react';
 
-import { useDismiss } from '~/pages/agent/hooks';
+import { useDismiss } from '~/hooks/useDismiss';
+
 
 /** Ký hiệu nhỏ kèm số phòng: khách này đang nhắn nhiều phòng. Rê chuột vào (điện thoại thì bấm) là thấy những phòng nào. */
 export default function MultiRoomMark({ roomNames }) {

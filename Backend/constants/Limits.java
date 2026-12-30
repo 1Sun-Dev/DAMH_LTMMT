@@ -15,5 +15,12 @@ public final class Limits {
     public static final int PHONE = 20;
     public static final int EMAIL = 100;
 
+    /** Ô tìm kiếm khi tra cứu chat cũ. */
+    public static final int SEARCH = 100;
+    public static final int DEPARTMENT = 40;
+    public static final int TEMPLATE_TITLE = 40;
+    public static final int TEMPLATE_TEXT = 500;
+    public static final int BLOCK_REASON = 200;
+
     private Limits() {}
 }

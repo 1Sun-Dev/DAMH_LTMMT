@@ -2,9 +2,9 @@ import { useCallback, useState } from 'react';
 
 import Avatar from '~/components/common/avatar';
 import { Button } from '~/components/ui/button';
+import { useDismiss } from '~/hooks/useDismiss';
 import PersonText from '~/pages/agent/components/personText';
 import { getAgentStatus, getDepartmentName } from '~/pages/agent/helpers';
-import { useDismiss } from '~/pages/agent/hooks';
 import { cn } from '~/utils/cn';
 
 const ITEM = 'flex w-full items-center gap-3 px-4 py-2 -outline-offset-2 enabled:hover:bg-hover disabled:opacity-60';
@@ -13,7 +13,7 @@ const ITEM = 'flex w-full items-center gap-3 px-4 py-2 -outline-offset-2 enabled
  * Nút "Chuyển": giao khách cho một đồng nghiệp còn chỗ, hoặc sang hàng của phòng khác đang có người trực.
  * Quản lý dùng lại với label khác và không truyền rooms.
  */
-export default function TransferMenu({ label = 'Chuyển', colleagues, rooms = [], departments, max, onAgent, onDepartment }) {
+export default function TransferMenu({ label = 'Chuyển', colleagues, rooms = [], departments, onAgent, onDepartment }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const root = useDismiss(open, close);
@@ -37,7 +37,7 @@ export default function TransferMenu({ label = 'Chuyển', colleagues, rooms = [
           <p className={cn('px-4 pb-1 text-label font-semibold', rooms.length > 0 && 'mt-2 border-t border-line pt-3')}>Cho nhân viên</p>
           {!colleagues.length && <p className="px-4 py-1 text-label text-fg-muted">Chưa có nhân viên nào khác.</p>}
           {colleagues.map((agent) => {
-            const { available, label: status } = getAgentStatus(agent, max);
+            const { available, label: status } = getAgentStatus(agent);
             return (
               <button key={agent.username} type="button" disabled={!available} onClick={() => choose(onAgent, agent.username)} className={ITEM}>
                 <Avatar name={agent.name} image={agent.avatar} online={agent.online} />

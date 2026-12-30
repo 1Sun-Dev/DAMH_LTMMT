@@ -44,6 +44,10 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Khách gửi tin đầu tiên của phiên mới | `customer_join` | `CustomerController.join` | `CustomerService.join` → `QueueService.assignWaiting` |
 | Vào trang chat sau khi đăng nhập, mở lại trang, có mạng lại | `resume` | `AuthController.resume` | `AuthService.resume` → `ConnectionService.connectAgent` / `connectCustomer` |
 | Gửi tin | `msg` | `ChatController.sendMessage` | `ChatService.sendMessage` |
+| Nhân viên xem tin cũ của khách đang tiếp | `customer_history` | `ChatController.customerHistory` | `SessionService.findForStaff` (có đang tiếp không) → `HistoryService.findForStaff` → `ViewService.historyForStaff` |
+| Thả cảm xúc | `react` | `ChatController.react` | `MessageService.react` → `NotifyService.messageChanged` |
+| Thu hồi tin | `recall` | `ChatController.recall` | `MessageService.recall` (có file thì `MediaModel.remove`) → `NotifyService.messageChanged` |
+| Ghim, bỏ ghim tin | `pin` | `ChatController.pin` | `MessageService.pin` → `NotifyService.pinned` |
 | Đọc tin (hiện "Đã xem") | `seen` | `ChatController.seen` | `SeenService.markSeen` → `NotifyService.agentSeen` / `customerSeen` |
 | Nhân viên chọn khách đang chờ | `queue_pick` | `ChatController.pickWaiting` | `QueueService.pick` → `assignWaiting` |
 | Chuyển khách | `transfer` | `ChatController.transfer` | `TransferService.toAgent` / `toDepartment` |
@@ -54,10 +58,20 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Khách chấm sao | `rate` | `CustomerController.rate` | `RatingService.rate` |
 | Khách để lại lời nhắn | `leave_note` | `NoteController.create` | `NoteService.create` |
 | Quản lý thêm nhân viên | `agent_create` | `ManagerController.createAgent` | `ManagerService.createAgent` |
+| Quản lý sửa nhân viên | `agent_update` | `ManagerController.updateAgent` | `ManagerService.updateAgent` → `ProfileService.tellOthers` (khách và đồng nghiệp thấy tên mới) |
+| Quản lý đặt lại mật khẩu | `agent_reset_password` | `ManagerController.resetPassword` | `ManagerService.resetPassword` (băm ngoài khóa) → `kickOut`; người đó đổi mật khẩu xong thì `ProfileService.changePassword` cho nhận khách lại |
 | Quản lý khóa nhân viên | `agent_set_disabled` | `ManagerController.setDisabled` | `ManagerService.setDisabled` |
+| Quản lý chỉnh số khách tối đa | `agent_set_max` | `ManagerController.setMaxSessions` | `ManagerService.setMaxSessions` → `QueueService.assignWaiting` (có chỗ thì khách chờ vào luôn) |
 | Quản lý mở xem cuộc chat | `chat_watch` | `ManagerController.watchChat` | `ManagerService.watchChat` → `NotifyService.chatView` |
 | Quản lý thôi xem | `chat_unwatch` | `ManagerController.unwatchChat` | `ManagerService.unwatchChat` |
 | Quản lý giao khách | `chat_assign` | `ManagerController.assignChat` | `ManagerService.assignChat` → `TransferService.toAgentByManager` |
+| Tra cứu chat đã kết thúc | `chat_search`, `chat_record` | `ReportController.search` / `openRecord` | `RecordService.search` / `open` |
+| Báo cáo | `report` | `ReportController.report` | `ReportService.create`: đi một vòng qua mọi phiên, cộng dồn vào dòng của ngày, phòng, nhân viên |
+| Nhật ký thao tác | `audit` | `ReportController.audit` | `AuditService.findLatest`. Ghi vào thì mỗi service tự gọi `AuditService.write` khi việc đã xong |
+| Thêm, đổi tên, ẩn phòng ban | `department_create`, `department_rename`, `department_hide` | `SettingController` | `DepartmentService` → `NotifyService.departments` |
+| Đặt giờ làm việc | `hours_save` | `SettingController.saveHours` | `HoursService.save`. Khách hỏi `departments` thì `HoursService.view` trả lời trong giờ hay ngoài giờ |
+| Câu trả lời mẫu | `template_save`, `template_remove` | `SettingController` | `TemplateService` → `NotifyService.allTemplates` |
+| Chặn, bỏ chặn khách | `customer_block`, `customer_unblock` | `SettingController` | `BlockService.block` → `CustomerService.signOut` (dùng chung với nút Thoát); lần sau đăng nhập thì `AuthService.enterAsCustomer` từ chối |
 | Quản lý mở, đóng mục Mạng | `monitor_start`, `monitor_stop` | `MonitorController` | `MonitorService.start` / `stop`; `MonitorJob` gửi số liệu mỗi giây |
 | Gửi ảnh, video (HTTP, không phải WebSocket) | `POST /upload` | `MediaController.upload` | `MediaService.upload`: kiểm tra (khóa) → nhận file vào file tạm (không khóa) → `MediaRules.checkContent` → `MediaModel.keep` → `ChatService.sendAttachment` |
 | Khách chọn ảnh ở màn nhập vấn đề (chưa có phiên) | `customer_join` rồi `POST /upload` | `CustomerController.join`, rồi `MediaController.upload` | Giao diện (`customerChat.joinWithFile`) vào hàng đợi trước, nhận `joined` thì mới gửi file; server dùng lại hai luồng có sẵn |

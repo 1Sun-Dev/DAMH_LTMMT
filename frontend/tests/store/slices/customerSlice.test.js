@@ -75,7 +75,7 @@ test('nhân viên chuyển khách sang phòng khác thì màn đi theo', () => {
 });
 
 test('chưa chọn phòng hoặc mã lạ thì theo cuộc chat gần nhất, không có thì phòng đầu tiên', () => {
-  const departments = actions.departmentsLoaded([{ id: 'tu-van' }, { id: 'ky-thuat' }]);
+  const departments = actions.departmentsLoaded({ items: [{ id: 'tu-van' }, { id: 'ky-thuat' }] });
   assert.equal(getViewedDepartment(run(departments)), 'tu-van');
   assert.equal(getViewedDepartment(run(departments, actions.departmentChosen('khong-co'))), 'tu-van');
   assert.equal(getViewedDepartment(run(departments, load('b', 'ky-thuat'))), 'ky-thuat');

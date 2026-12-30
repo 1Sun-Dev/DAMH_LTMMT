@@ -4,11 +4,11 @@ import test from 'node:test';
 import { formatRating, getAgentStatus, getSessionPreview, groupByDepartment } from '~/pages/agent/helpers';
 
 test('đồng nghiệp offline hoặc đủ khách thì không nhận chuyển', () => {
-  assert.deepEqual(getAgentStatus({ online: false, load: 0 }, 3), { available: false, label: 'Offline' });
-  assert.equal(getAgentStatus({ online: true, load: 3 }, 3).available, false);
-  assert.deepEqual(getAgentStatus({ online: true, paused: true, load: 1 }, 3), { available: false, label: 'Đang tạm nghỉ, giữ 1/3 khách' });
-  assert.deepEqual(getAgentStatus({ online: true, load: 1 }, 3), { available: true, label: 'Đang giữ 1/3 khách' });
-  assert.deepEqual(getAgentStatus({ online: true, load: 5 }, 3), { available: false, label: 'Đang giữ 5 khách' }, 'tự chọn thêm thì vượt mức');
+  assert.deepEqual(getAgentStatus({ online: false, load: 0, max: 3 }), { available: false, label: 'Offline' });
+  assert.equal(getAgentStatus({ online: true, load: 3, max: 3 }).available, false);
+  assert.deepEqual(getAgentStatus({ online: true, paused: true, load: 1, max: 3 }), { available: false, label: 'Đang tạm nghỉ, giữ 1/3 khách' });
+  assert.deepEqual(getAgentStatus({ online: true, load: 1, max: 3 }), { available: true, label: 'Đang giữ 1/3 khách' });
+  assert.deepEqual(getAgentStatus({ online: true, load: 5, max: 3 }), { available: false, label: 'Đang giữ 5 khách' }, 'tự chọn thêm thì vượt mức');
 });
 
 test('gộp theo phòng: không tính người bị khóa, chỉ đếm người online và không tạm nghỉ', () => {
@@ -38,7 +38,7 @@ test('khách của phòng: gồm đang chờ và đang chat, biết ai đang nh�
 test('điểm sao viết kiểu Việt, chưa ai chấm thì nói rõ', () => {
   assert.equal(formatRating(4.5, 12), '4,5 sao, 12 lượt');
   assert.equal(formatRating(null, 0), 'Chưa có đánh giá');
-  assert.equal(getAgentStatus({ disabled: true, online: false, load: 0 }, 3).label, 'Đã khóa');
+  assert.equal(getAgentStatus({ disabled: true, online: false, load: 0, max: 3 }).label, 'Đã khóa');
 });
 
 test('dòng xem trước: đóng > đang gõ > tin cuối > vấn đề', () => {

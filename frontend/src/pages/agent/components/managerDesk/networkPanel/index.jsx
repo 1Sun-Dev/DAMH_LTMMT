@@ -3,7 +3,7 @@ import { useSelector } from 'react-redux';
 
 import ConnectionTable from '~/pages/agent/components/managerDesk/networkPanel/connectionTable';
 import FrameTable from '~/pages/agent/components/managerDesk/networkPanel/frameTable';
-import StatCards from '~/pages/agent/components/managerDesk/networkPanel/statCards';
+import StatCards from '~/pages/agent/components/managerDesk/statCards';
 import TrafficChart from '~/pages/agent/components/managerDesk/networkPanel/trafficChart';
 import { formatBytes, formatDuration } from '~/pages/agent/helpers';
 import { useChat } from '~/services/chatContext';

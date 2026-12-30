@@ -1,5 +1,5 @@
 import ListSection from '~/pages/agent/components/listSection';
-import DataTable from '~/pages/agent/components/managerDesk/networkPanel/dataTable';
+import DataTable from '~/pages/agent/components/managerDesk/dataTable';
 import { formatBytes, formatDuration, formatRtt, formatWho } from '~/pages/agent/helpers';
 
 /** Mỗi dòng là một kết nối WebSocket đang mở. now = giờ của server, để tính đã nối bao lâu. */

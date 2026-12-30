@@ -51,7 +51,9 @@ Backend/
 │   ├── ChatRoutes.java           Gửi tin, đang gõ, đã xem, kết thúc, chuyển khách
 │   ├── NoteRoutes.java           Để lại lời nhắn, đánh dấu đã xử lý
 │   ├── ShiftRoutes.java          Nhân viên tạm nghỉ, nhận khách lại
-│   ├── ManagerRoutes.java        Thêm, khóa nhân viên; xem và giao lại cuộc chat; giám sát mạng
+│   ├── ManagerRoutes.java        Thêm, sửa, khóa nhân viên, đặt lại mật khẩu; xem và giao lại cuộc chat; giám sát mạng
+│   ├── ReportRoutes.java         Quản lý tra cứu chat cũ, báo cáo, nhật ký
+│   ├── SettingRoutes.java        Quản lý sửa phòng ban, giờ làm, câu mẫu, chặn khách
 │   ├── ProfileRoutes.java        Sửa profile, đổi mật khẩu, bỏ ảnh đại diện
 │   └── MediaRoutes.java          POST /upload gửi ảnh/video, POST /avatar đổi ảnh đại diện, GET /files/<mã> xem lại
 │
@@ -69,6 +71,8 @@ Backend/
 │   ├── ShiftController.java
 │   ├── ManagerController.java
 │   ├── MonitorController.java    Quản lý mở, đóng mục Mạng
+│   ├── ReportController.java     Đọc khoảng ngày, điều kiện tìm
+│   ├── SettingController.java    Đọc các form ở mục Cài đặt
 │   ├── ProfileController.java    Đọc tên, số điện thoại, email, mật khẩu cho trang profile
 │   └── MediaController.java      Nhận file tải lên, trả file về (HTTP)
 │
@@ -80,9 +84,10 @@ Backend/
 │   ├── ConnectionService.java    Có người online, có người rớt mạng thì làm gì
 │   ├── CustomerService.java      Khách vào hàng đợi, khách bấm Thoát
 │   ├── QueueService.java         Hàng đợi từng phòng, giao khách cho nhân viên rảnh
-│   ├── HistoryService.java       Khách xem lại các cuộc chat cũ của mình
+│   ├── HistoryService.java       Chat cũ: khách xem của mình, nhân viên xem của khách đang tiếp
 │   ├── SessionService.java       Tìm và kết thúc phiên chat
 │   ├── ChatService.java          Gửi tin, chống trùng tin
+│   ├── MessageService.java       Thả cảm xúc, thu hồi, ghim một tin đã gửi
 │   ├── MediaService.java         Gửi ảnh/video vào cuộc chat, đổi ảnh đại diện, ai được xem file nào
 │   ├── ProfileService.java       Profile của cả 3 vai trò: tên, số điện thoại, email, mật khẩu, ảnh
 │   ├── MediaRules.java           Loại file nào, nặng tối đa bao nhiêu, nội dung thật có đúng loại không
@@ -90,7 +95,14 @@ Backend/
 │   ├── TransferService.java      Chuyển khách sang người khác, phòng khác
 │   ├── RatingService.java        Chấm sao
 │   ├── NoteService.java          Lời nhắn khi không có ai trực
-│   ├── ManagerService.java       Việc của quản lý: thêm, khóa nhân viên, xem và giao lại cuộc chat
+│   ├── ManagerService.java       Việc của quản lý: thêm, sửa, khóa nhân viên, đặt lại mật khẩu, xem và giao lại cuộc chat
+│   ├── RecordService.java        Tìm và mở lại cuộc chat đã kết thúc
+│   ├── ReportService.java        Báo cáo: đếm và tính trung bình từ bảng sessions
+│   ├── AuditService.java         Nhật ký: quản lý nào đã làm gì, lúc nào
+│   ├── DepartmentService.java    Thêm, đổi tên, ẩn phòng ban
+│   ├── HoursService.java         Bây giờ có trong giờ làm việc không
+│   ├── TemplateService.java      Câu trả lời mẫu
+│   ├── BlockService.java         Chặn, bỏ chặn khách spam
 │   ├── ShiftService.java         Ca trực: tạm nghỉ, nhận khách lại
 │   ├── MonitorService.java       Mỗi giây chụp số liệu mạng, gửi cho quản lý đang xem
 │   ├── NotifyService.java        Đẩy tin xuống trình duyệt của đúng người
@@ -106,6 +118,9 @@ Backend/
 │   ├── NoteModel.java            Lời nhắn           → bảng notes
 │   ├── RatingModel.java          Đánh giá           → bảng ratings
 │   ├── MediaModel.java           Ảnh, video, ảnh đại diện → bảng media + thư mục data/uploads/
+│   ├── AuditModel.java           Nhật ký thao tác   → bảng audit (chỉ thêm và đọc)
+│   ├── TemplateModel.java        Câu mẫu            → bảng templates
+│   ├── SettingModel.java         Giờ làm việc       → bảng settings
 │   ├── QueueModel.java           Hàng đợi, chỉ nằm trong RAM
 │   └── OldFiles.java             Gom dữ liệu bản cũ (nhiều file) vào db.json, chỉ chạy một lần
 │
@@ -113,7 +128,9 @@ Backend/
 │   ├── Agent.java                Nhân viên: tên, mật khẩu đã băm, vai trò, phòng
 │   ├── Customer.java             Khách: tên, mật khẩu đã băm, đang ở phiên chat nào
 │   ├── Session.java              Phiên chat: khách nào, ai phụ trách, các tin nhắn
-│   ├── Department.java           Phòng ban: mã, tên
+│   ├── Department.java           Phòng ban: mã, tên, có đang ẩn không
+│   ├── Template.java             Câu mẫu: tên ngắn, nội dung
+│   ├── WorkHours.java            Giờ làm việc: ngày nào, từ mấy giờ tới mấy giờ
 │   ├── Note.java                 Lời nhắn: tên, cách liên hệ, nội dung
 │   ├── MediaFile.java            Một ảnh/video: thuộc phiên nào, loại gì, nặng bao nhiêu
 │   ├── User.java                 Người đang kết nối là ai (như req.user)
@@ -134,6 +151,7 @@ Backend/
 ├── constants/
 │   ├── Errors.java               Mọi câu báo lỗi
 │   ├── AppError.java             Lỗi báo cho người dùng: throw new AppError(...)
+│   ├── Reactions.java            Sáu cảm xúc được phép thả
 │   ├── HttpStatus.java           Mã trạng thái HTTP (404, 413...) khi tải file
 │   └── Limits.java               Tên, tin nhắn dài tối đa bao nhiêu
 │
@@ -142,6 +160,8 @@ Backend/
 │   ├── TokenUtil.java            Sinh token ngẫu nhiên
 │   ├── Json.java                 JSON.parse, JSON.stringify tự viết
 │   ├── JsonFile.java             Đọc, ghi file JSON
+│   ├── TextUtil.java             Bỏ dấu tiếng Việt để tìm kiếm
+│   ├── DateUtil.java             Đổi giữa mốc thời gian và ngày
 │   ├── Log.java                  In log
 │   └── StartupBanner.java        In địa chỉ web lúc bật server
 │

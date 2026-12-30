@@ -24,6 +24,10 @@ public final class CustomerModel {
 
     private CustomerModel() {}
 
+    public static List<Customer> findAll() {
+        return new ArrayList<>(customers.values());
+    }
+
     public static Customer findByUsername(String username) {
         return customers.get(username);
     }
@@ -94,6 +98,8 @@ public final class CustomerModel {
         row.put("phone", customer.phone);
         row.put("email", customer.email);
         row.put("avatar", customer.avatar);
+        row.put("blockedAt", customer.blockedAt);
+        row.put("blockReason", customer.blockReason);
         return row;
     }
 
@@ -115,6 +121,8 @@ public final class CustomerModel {
         customer.phone = textOrEmpty(row, "phone"); // dữ liệu bản cũ chưa có cột này
         customer.email = textOrEmpty(row, "email");
         customer.avatar = Json.str(row, "avatar");
+        customer.blockedAt = Json.num(row, "blockedAt", 0);
+        customer.blockReason = textOrEmpty(row, "blockReason");
         setToken(customer, Json.str(row, "token"));
     }
 }

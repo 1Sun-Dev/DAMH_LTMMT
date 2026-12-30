@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** Khách xem lại các cuộc chat cũ của mình. */
+/** Xem lại các cuộc chat cũ của một khách. */
 public final class HistoryService {
     private HistoryService() {}
 
@@ -28,7 +28,25 @@ public final class HistoryService {
             }
         }
         found.sort(Comparator.comparingLong(session -> session.createdAt));
-        return keepLatest(found);
+        return keepLatest(found, Config.maxHistorySessions);
+    }
+
+    /**
+     * Cho nhân viên đang tiếp khách: mọi cuộc khác của khách đó, ở mọi phòng, kể cả cuộc còn đang mở,
+     * để khách khỏi kể lại từ đầu. Quyền xem đã được kiểm tra khi tìm ra session.
+     */
+    public static List<Session> findForStaff(Session session) {
+        List<Session> others = new ArrayList<>();
+        // Phiên từ bản cũ không có tài khoản khách, nên không biết còn cuộc nào khác
+        if (session.customer == null) {
+            return others;
+        }
+        for (Session other : SessionModel.findByCustomer(session.customer)) {
+            if (other != session) {
+                others.add(other);
+            }
+        }
+        return keepLatest(others, Config.maxStaffHistorySessions);
     }
 
     private static boolean isPast(Session session, String username, String department) {
@@ -42,8 +60,8 @@ public final class HistoryService {
     }
 
     /** Khách chat lâu năm có rất nhiều cuộc cũ, gửi hết thì nặng. */
-    private static List<Session> keepLatest(List<Session> sessions) {
-        int start = Math.max(0, sessions.size() - Config.maxHistorySessions);
+    private static List<Session> keepLatest(List<Session> sessions, int limit) {
+        int start = Math.max(0, sessions.size() - limit);
         return sessions.subList(start, sessions.size());
     }
 }

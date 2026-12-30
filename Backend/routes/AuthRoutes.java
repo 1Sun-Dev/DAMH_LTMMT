@@ -11,7 +11,7 @@ final class AuthRoutes {
     static void register(Router router) {
         router.onSlow("login", Auth::guest, AuthController::login);
         router.onSlow("register", Auth::guest, AuthController::register);
-        router.on("logout", Auth::staff, AuthController::logout);
+        router.on("logout", Auth::staffLeaving, AuthController::logout);
         router.on("resume", Auth::guest, AuthController::resume);
     }
 }

@@ -100,6 +100,11 @@ public final class AuthService {
     }
 
     private static void enterAsCustomer(WebSocketConnection conn, Customer customer) {
+        if (customer.isBlocked()) {
+            NotifyService.loginError(conn, Errors.CUSTOMER_BLOCKED);
+            return;
+        }
+
         CustomerTokenService.issue(customer);
         CustomerModel.save();
         NotifyService.signedIn(conn, Role.CUSTOMER, customer.token);

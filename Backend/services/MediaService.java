@@ -4,6 +4,7 @@ import configs.Config;
 import constants.AppError;
 import constants.Errors;
 import constants.HttpStatus;
+import entities.Agent;
 import entities.MediaFile;
 import entities.Role;
 import entities.Session;
@@ -202,7 +203,10 @@ public final class MediaService {
         return AgentModel.findByUsername(user.id).conn;
     }
 
-    /** Ai xem được file của một phiên: khách chủ phiên, nhân viên đang phụ trách, và quản lý. */
+    /**
+     * Ai xem được file của một phiên: khách chủ phiên, quản lý, nhân viên phụ trách phiên đó,
+     * và nhân viên đang tiếp chính khách này ở phiên khác (vì họ đọc được cả tin cũ).
+     */
     static boolean canView(User user, Session session) {
         if (user.role == Role.MANAGER) {
             return true;
@@ -210,7 +214,25 @@ public final class MediaService {
         if (user.role == Role.CUSTOMER) {
             return user.id.equals(session.customer);
         }
-        return user.id.equals(session.agent);
+        if (user.id.equals(session.agent)) {
+            return true;
+        }
+        return isServing(user.id, session.customer);
+    }
+
+    /** Nhân viên này có đang giữ cuộc chat nào của khách không. Cuộc chat xong là hết quyền. */
+    private static boolean isServing(String agentUsername, String customer) {
+        if (customer == null) {
+            return false;
+        }
+        Agent agent = AgentModel.findByUsername(agentUsername);
+        for (String sessionId : agent.sessionIds) {
+            Session session = SessionModel.findById(sessionId);
+            if (customer.equals(session.customer)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Cùng quy tắc với gửi tin chữ: khách chỉ phiên của mình, nhân viên chỉ phiên mình đang phụ trách. */

@@ -2,8 +2,10 @@ package middlewares;
 
 import constants.AppError;
 import constants.Errors;
+import entities.Agent;
 import entities.Role;
 import express.Request;
+import models.AgentModel;
 
 /** Kiểm tra vai trò trước khi vào controller. Vai trò lấy từ server, không tin thứ client gửi lên. */
 public final class Auth {
@@ -29,9 +31,24 @@ public final class Auth {
 
     /** Ai đã đăng nhập cũng được (profile của chính mình). */
     public static void signedIn(Request req) {
+        beforePasswordChange(req);
+        Agent agent = AgentModel.findByUsername(req.user.id);
+        if (agent != null && agent.mustChangePassword) {
+            throw new AppError(Errors.MUST_CHANGE_PASSWORD);
+        }
+    }
+
+    /** Như signedIn, nhưng người đang bị bắt đổi mật khẩu cũng vào được. Chỉ dành cho lệnh đổi mật khẩu. */
+    public static void beforePasswordChange(Request req) {
         if (req.user == null) {
             throw new AppError(Errors.NOT_SIGNED_IN);
         }
+    }
+
+    /** Nhân viên, quản lý bấm đăng xuất: đang bị bắt đổi mật khẩu cũng thoát ra được. */
+    public static void staffLeaving(Request req) {
+        beforePasswordChange(req);
+        checkStaff(req);
     }
 
     public static void customer(Request req) {
@@ -49,6 +66,10 @@ public final class Auth {
     /** Nhân viên hoặc quản lý. */
     public static void staff(Request req) {
         signedIn(req);
+        checkStaff(req);
+    }
+
+    private static void checkStaff(Request req) {
         if (req.user.role == Role.CUSTOMER) {
             throw new AppError(Errors.NO_PERMISSION);
         }

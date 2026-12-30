@@ -10,6 +10,8 @@ import models.AgentModel;
 import models.DepartmentModel;
 import models.QueueModel;
 import models.SessionModel;
+import models.SettingModel;
+import models.TemplateModel;
 import net.WebSocketConnection;
 import utils.Json;
 import java.util.List;
@@ -103,16 +105,25 @@ public final class NotifyService {
     // ----- Gửi cho cả hai phía -----
 
     public static void message(Session session, Map<String, Object> message) {
-        emit(session.customerConn, "message", "sessionId", session.id, "message", message);
-        emit(agentConn(session), "message", "sessionId", session.id, "message", message);
-        messageToWatchers(session, message);
+        toEveryone(session, "message", "sessionId", session.id, "message", message);
     }
 
-    /** Quản lý nào đang mở xem cuộc chat này thì cũng nhận tin mới. */
-    private static void messageToWatchers(Session session, Map<String, Object> message) {
+    /** Tin cũ vừa đổi (có cảm xúc, bị thu hồi): gửi cả tin mới để thay tin cũ cùng mã. */
+    public static void messageChanged(Session session, Map<String, Object> message) {
+        toEveryone(session, "message_changed", "sessionId", session.id, "message", message);
+    }
+
+    public static void pinned(Session session) {
+        toEveryone(session, "pinned", "sessionId", session.id, "messageId", session.pinnedId);
+    }
+
+    /** Khách, nhân viên phụ trách, và quản lý nào đang mở xem cuộc chat này. */
+    private static void toEveryone(Session session, String type, Object... fields) {
+        emit(session.customerConn, type, fields);
+        emit(agentConn(session), type, fields);
         for (Agent agent : AgentModel.findAll()) {
             if (session.id.equals(agent.watchingId)) {
-                emit(agent.conn, "message", "sessionId", session.id, "message", message);
+                emit(agent.conn, type, fields);
             }
         }
     }
@@ -150,6 +161,8 @@ public final class NotifyService {
 
     public static void chatView(Agent manager, Session session) {
         Map<String, Object> view = ViewService.sessionForAgent(session);
+        // Quản lý cần tên đăng nhập của khách để chặn khi khách spam
+        view.put("customer", session.customer);
         emit(manager.conn, "chat_view", "session", view);
     }
 
@@ -162,6 +175,36 @@ public final class NotifyService {
     /** Đúng mật khẩu. Trang đăng nhập cất token rồi chuyển sang trang của vai trò này. */
     public static void signedIn(WebSocketConnection conn, Role role, String token) {
         emit(conn, "signed_in", "role", role.name().toLowerCase(), "token", token);
+    }
+
+    /** Danh sách phòng vừa đổi. Khách thì tự hỏi lại vài giây một lần nên không cần báo. */
+    public static void departments() {
+        List<Object> items = ViewService.departmentsForStaff();
+        for (Agent agent : AgentModel.findAll()) {
+            emit(agent.conn, "departments", "items", items);
+        }
+    }
+
+    public static void templates(Agent agent) {
+        emit(agent.conn, "templates", "items", TemplateModel.toJson());
+    }
+
+    public static void allTemplates() {
+        for (Agent agent : AgentModel.findAll()) {
+            templates(agent);
+        }
+    }
+
+    public static void hours(Agent manager) {
+        emit(manager.conn, "hours", "hours", SettingModel.hoursToJson());
+    }
+
+    public static void hoursToManagers() {
+        for (Agent agent : AgentModel.findAll()) {
+            if (agent.role == Role.MANAGER) {
+                hours(agent);
+            }
+        }
     }
 
     public static void loginError(WebSocketConnection conn, String text) {

@@ -1,23 +1,27 @@
 import { ArrowLeftIcon } from '@heroicons/react/24/outline';
+import { useState } from 'react';
 import { useSelector } from 'react-redux';
 
 import Avatar from '~/components/common/avatar';
-import Composer from '~/components/common/composer';
-import MessageList from '~/components/common/messageList';
+import ChatBody from '~/components/common/chatBody';
 import Notice from '~/components/common/notice';
+import SearchButton from '~/components/common/searchButton';
 import { Button } from '~/components/ui/button';
 import { ChatPane } from '~/layouts/chatLayout';
 import TransferMenu from '~/pages/agent/components/agentChatPane/transferMenu';
 import { groupByDepartment } from '~/pages/agent/helpers';
+import { useCustomerHistory } from '~/pages/agent/hooks';
 import { useChat } from '~/services/chatContext';
 import { formatContact } from '~/utils/formatContact';
 import { selectAgent } from '~/store/slices/agentSlice';
 
 /** Khung chat với một khách. onAsk mở hộp hỏi lại. */
 export default function AgentChatPane({ session, onAsk }) {
-  const { connected, notice, agents, queue, departments, me, maxSessions, outbox, uploads, drafts } = useSelector(selectAgent);
+  const { connected, notice, agents, queue, departments, me, outbox, uploads, drafts, templates } = useSelector(selectAgent);
   const chat = useChat();
   const { id, customerName, closed } = session;
+  const [searching, setSearching] = useState(false);
+  const past = useCustomerHistory(id, Boolean(closed));
   const contact = formatContact(session.customerPhone, session.customerEmail);
   const subtitle = [session.issue, contact].filter(Boolean).join(' · '); // số điện thoại, email để gọi lại khách
 
@@ -38,15 +42,23 @@ export default function AgentChatPane({ session, onAsk }) {
     </>
   );
 
-  const actions = closed ? (
+  const composer = closed ? null : {
+    value: drafts[id] ?? '',
+    label: `Nhắn cho ${customerName}`,
+    onChange: (text) => chat.setDraft(id, text),
+    onSend: (text, replyTo) => chat.send(id, text, replyTo),
+    onAttach: (file) => chat.sendFile(id, file),
+    templates,
+  };
+
+  const mainActions = closed ? (
     <Button variant="outline" className="px-4" onClick={() => chat.closeSession(id)}>Đóng</Button>
   ) : (
     <>
       <TransferMenu
         colleagues={agents.filter((agent) => agent.username !== me.username)}
-        rooms={groupByDepartment(departments, queue, agents).filter((room) => room.id !== session.department)}
+        rooms={groupByDepartment(departments, queue, agents).filter((room) => !room.hidden && room.id !== session.department)}
         departments={departments}
-        max={maxSessions}
         onAgent={(username) => chat.transfer(id, username)}
         onDepartment={(departmentId) => chat.transferToDepartment(id, departmentId)}
       />
@@ -54,11 +66,30 @@ export default function AgentChatPane({ session, onAsk }) {
     </>
   );
 
+  const actions = (
+    <>
+      <SearchButton searching={searching} onToggle={() => setSearching(!searching)} />
+      {mainActions}
+    </>
+  );
+
   return (
     <ChatPane title={customerName} subtitle={closed || subtitle} leading={leading} actions={actions}>
       <Notice connected={connected} text={notice} />
-      <MessageList messages={session.messages} pending={outbox.filter((item) => item.sid === id)} mine="agent" note={session.note} typingName={session.typing ? customerName : null} closed={Boolean(closed)} seenUpTo={session.seenByCustomer} uploads={uploads.filter((item) => item.sid === id)} />
-      {!closed && <Composer value={drafts[id] ?? ''} label={`Nhắn cho ${customerName}`} onChange={(text) => chat.setDraft(id, text)} onSend={(text) => chat.send(id, text)} onAttach={(file) => chat.sendFile(id, file)} />}
+      <ChatBody
+        session={session}
+        mine="agent"
+        past={past}
+        pending={outbox.filter((item) => item.sid === id)}
+        uploads={uploads.filter((item) => item.sid === id)}
+        note={session.note}
+        typingName={session.typing ? customerName : null}
+        closed={Boolean(closed)}
+        seenUpTo={session.seenByCustomer}
+        composer={composer}
+        searching={searching}
+        onSearchEnd={() => setSearching(false)}
+      />
     </ChatPane>
   );
 }

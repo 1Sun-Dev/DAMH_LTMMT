@@ -88,6 +88,9 @@ public final class Database {
         SessionModel.load(tables.get("sessions"));
         NoteModel.load(tables.get("notes"));
         RatingModel.load(tables.get("ratings"));
+        AuditModel.load(tables.get("audit"));
+        TemplateModel.load(tables.get("templates"));
+        SettingModel.load(tables.get("settings"));
         MediaModel.load(tables.get("media"), dir);
         QueueModel.clear();
     }
@@ -129,6 +132,9 @@ public final class Database {
         tables.put("notes", NoteModel.toJson());
         tables.put("ratings", RatingModel.toJson());
         tables.put("media", MediaModel.toJson());
+        tables.put("audit", AuditModel.toJson());
+        tables.put("templates", TemplateModel.toJson());
+        tables.put("settings", SettingModel.toJson());
         return tables;
     }
 

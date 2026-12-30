@@ -55,6 +55,12 @@ public final class LoginLockService {
         rows.remove(keyOf(username, ip));
     }
 
+    /** Quản lý vừa đặt lại mật khẩu: bỏ mọi lần sai trước đó, người quên mật khẩu thường đã thử sai nhiều lần. */
+    public static synchronized void clearAccount(String username) {
+        String ending = "|" + username;
+        rows.keySet().removeIf(key -> key.endsWith(ending));
+    }
+
     /** Còn phải chờ mấy phút. 0 = vẫn được thử. */
     public static synchronized long waitMinutes(String username, String ip) {
         Attempts attempts = rows.get(keyOf(username, ip));

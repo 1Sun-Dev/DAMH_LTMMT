@@ -25,7 +25,9 @@ export default function AgentDesk() {
   const [ask, setAsk] = useState(null);
   const session = sessions.find((item) => item.id === current);
   const unread = sessions.reduce((total, item) => total + item.unread, 0);
-  const paused = agents.some((agent) => agent.username === me.username && agent.paused);
+  const myRow = agents.find((agent) => agent.username === me.username);
+  const paused = Boolean(myRow?.paused);
+  const myMax = myRow?.max ?? maxSessions; // quản lý vừa chỉnh thì danh sách nhân viên có số mới trước
   const hiddenOnPhone = session && 'hidden md:flex';
   const tabs = [
     { id: 'chats', label: 'Khách hàng', Icon: ChatBubbleLeftRightIcon, badge: unread },
@@ -52,10 +54,10 @@ export default function AgentDesk() {
         {/* Đang mở khách thì khung chat đã có dải báo này */}
         {!session && <Notice connected={connected} text={notice} />}
         {paused && <PausedBar onResume={() => chat.setPaused(false)} />}
-        {tab === 'chats' && <SessionList sessions={sessions} current={current} max={maxSessions} onSelect={chat.select} />}
+        {tab === 'chats' && <SessionList sessions={sessions} current={current} max={myMax} onSelect={chat.select} />}
         {tab === 'chats' && <QueueList items={queue} paused={paused} onPick={chat.pickWaiting} />}
         {tab === 'notes' && <NoteList notes={notes} departments={departments} onDone={chat.finishNote} />}
-        {tab === 'agents' && <AgentList agents={agents} me={me} max={maxSessions} departments={departments} />}
+        {tab === 'agents' && <AgentList agents={agents} me={me} departments={departments} />}
       </aside>
       {session ? <AgentChatPane key={session.id} session={session} onAsk={setAsk} /> : <EmptyPane hasSessions={sessions.length > 0} paused={paused} />}
       <ConfirmDialog ask={ask} onClose={() => setAsk(null)} />

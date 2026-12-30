@@ -36,5 +36,10 @@ export function useStickToBottom(contentKey, sentCount) {
     nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR;
   };
 
-  return { box, onScroll };
+  /** Ảnh tải xong mới có chiều cao, đẩy tin cuối xuống khỏi khung: đang ở cuối thì cuộn theo. */
+  const onLoadCapture = () => {
+    if (nearBottom.current) box.current.scrollTop = box.current.scrollHeight;
+  };
+
+  return { box, onScroll, onLoadCapture };
 }

@@ -58,7 +58,7 @@ public final class TokenAuth {
         }
         synchronized (Database.LOCK) {
             Agent agent = AgentModel.findByToken(token);
-            if (agent != null && !agent.disabled) {
+            if (agent != null && !agent.disabled && !agent.mustChangePassword) {
                 return new User(agent.role, agent.username);
             }
             Customer customer = CustomerTokenService.find(token);

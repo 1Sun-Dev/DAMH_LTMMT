@@ -17,7 +17,14 @@ public final class Customer {
     public long tokenExpiresAt;
     /** Cuộc chat mở gần nhất, có thể còn cuộc khác đang mở ở phòng khác. null = chưa chat lần nào, hoặc đã bấm Thoát. */
     public String sessionId;
+    /** Lúc bị quản lý chặn. 0 = không bị chặn. */
+    public long blockedAt;
+    public String blockReason = "";
 
     // Chỉ nằm trong RAM
     public WebSocketConnection conn;
+
+    public boolean isBlocked() {
+        return blockedAt != 0;
+    }
 }

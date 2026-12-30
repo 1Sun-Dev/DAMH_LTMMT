@@ -9,7 +9,7 @@ import { cn } from '~/utils/cn';
 
 function RailButton({ label, Icon, className, children, ...props }) {
   return (
-    <button type="button" aria-label={label} title={label} className={cn('relative grid size-12 place-items-center rounded-input', className)} {...props}>
+    <button type="button" aria-label={label} title={label} className={cn('relative grid size-12 shrink-0 place-items-center rounded-input', className)} {...props}>
       <Icon className="size-6" aria-hidden="true" />
       {children}
     </button>
@@ -27,12 +27,15 @@ export default function NavRail({ me, connected, tabs, tab, onTab, paused, onPau
   return (
     <nav aria-label="Điều hướng" className={cn('flex w-rail shrink-0 flex-col items-center gap-2 border-r border-line bg-canvas py-3', className)}>
       <ProfileButton profile={me} message={profileMessage} roleLabel={roleLabel} contactHint="Chỉ quản lý thấy số điện thoại và email của bạn." online={connected} className="mb-3 rounded-pill" />
-      {tabs.map(({ id, label, Icon, badge, badgeLabel }) => (
-        <RailButton key={id} label={label} Icon={Icon} aria-pressed={tab === id} onClick={() => onTab(id)} className={tab === id ? 'bg-primary' : 'hover:bg-track'}>
-          <CountBadge count={badge} label={badgeLabel} className="absolute -right-1 -top-1" />
-        </RailButton>
-      ))}
-      <div className="mt-auto flex flex-col gap-2">
+      {/* Màn thấp không đủ chỗ thì cuộn; px-2 chừa chỗ cho số đếm khỏi bị cắt */}
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-2 pt-1">
+        {tabs.map(({ id, label, Icon, badge, badgeLabel }) => (
+          <RailButton key={id} label={label} Icon={Icon} aria-pressed={tab === id} onClick={() => onTab(id)} className={tab === id ? 'bg-primary' : 'hover:bg-track'}>
+            <CountBadge count={badge} label={badgeLabel} className="absolute -right-1 -top-1" />
+          </RailButton>
+        ))}
+      </div>
+      <div className="flex flex-col gap-2">
         {onPause && (
           <RailButton label={paused ? 'Nhận khách lại' : 'Tạm nghỉ'} Icon={paused ? PlayIcon : PauseIcon} onClick={() => onPause(!paused)} className={paused ? 'bg-warning-soft text-warning' : 'hover:bg-track'} />
         )}

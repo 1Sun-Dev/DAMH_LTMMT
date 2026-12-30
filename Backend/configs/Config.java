@@ -6,8 +6,10 @@ public final class Config {
     private static final long MINUTE = 60 * SECOND;
     private static final long HOUR = 60 * MINUTE;
 
-    /** Máy tự giao cho mỗi nhân viên tối đa bao nhiêu khách. Nhân viên tự chọn khách đang chờ thì được vượt. */
+    /** Máy tự giao cho nhân viên mới tối đa bao nhiêu khách, quản lý chỉnh riêng từng người được. Nhân viên tự chọn khách đang chờ thì được vượt. */
     public static int maxSessionsPerAgent = 3;
+    /** Quản lý chỉnh được cao nhất bấy nhiêu. Câu báo lỗi MAX_SESSIONS_INVALID ghi 20: đổi số ở đây thì sửa luôn câu đó. */
+    public static int highestMaxSessions = 20;
     /** Nhân viên rớt mạng quá lâu thì khách của họ về lại hàng đợi. */
     public static long agentGraceMs = 30 * SECOND;
     /** Khách đang chờ mà mất kết nối quá lâu thì coi như đã bỏ đi. */
@@ -18,6 +20,9 @@ public final class Config {
 
     /** Khách xem lại được bao nhiêu cuộc chat cũ gần nhất của mỗi phòng. */
     public static int maxHistorySessions = 10;
+
+    /** Nhân viên đang tiếp khách xem lại được bao nhiêu cuộc chat gần nhất của khách đó, tính chung mọi phòng. */
+    public static int maxStaffHistorySessions = 30;
 
     /** Token của khách sống bao lâu kể từ lần hoạt động cuối. */
     public static long customerTokenMs = 24 * HOUR;
@@ -44,6 +49,17 @@ public final class Config {
 
     /** Dữ liệu đổi thì chờ bấy lâu rồi mới ghi db.json, để nhiều thay đổi gần nhau chỉ tốn một lần ghi. */
     public static long saveDelayMs = 300;
+
+    /** Nhật ký thao tác của quản lý: giữ bao nhiêu dòng, mỗi lần xem gửi về bao nhiêu dòng gần nhất. */
+    public static int maxAuditRows = 5000;
+    public static int maxAuditShown = 200;
+    /** Tra cứu chat cũ: mỗi lần tìm gửi về tối đa bao nhiêu cuộc. */
+    public static int maxSearchResults = 50;
+    /** Báo cáo dài nhất bao nhiêu ngày, kèm bao nhiêu đánh giá mới nhất. Câu báo lỗi RANGE_INVALID ghi 92: đổi số thì sửa luôn câu đó. */
+    public static int maxReportDays = 92;
+    public static int maxReportComments = 30;
+    /** Số câu trả lời mẫu. Câu báo lỗi TOO_MANY_TEMPLATES ghi 50. */
+    public static int maxTemplates = 50;
 
     private Config() {}
 }

@@ -93,3 +93,21 @@ test('khách đổi profile: tên, ảnh, số điện thoại mới hiện ở 
   const state = run(start('a'), actions.sessionChanged({ sid: 'a', changes: { customerName: 'Lan Anh', customerAvatar: 'x', customerPhone: '0901' } }));
   assert.deepEqual([state.sessions[0].customerName, state.sessions[0].customerAvatar], ['Lan Anh', 'x']);
 });
+
+test('tin cũ của khách: cất theo phiên, dòng đã đóng của khách đó gộp vào, dòng đang mở xem thì giữ', () => {
+  const closed = (sid) => actions.sessionChanged({ sid, changes: { closed: 'Đã đóng' } });
+  const history = actions.customerHistoryLoaded({ sid: 'b', sessions: [{ id: 'a', messages: [message(1)] }] });
+  const state = run(start('a'), start('b'), closed('a'), history);
+  assert.equal(state.sessions.length, 2, 'đang mở xem a');
+  const moved = [actions.sessionSelected('b'), history].reduce(reducer, state);
+  assert.deepEqual(moved.sessions.map((item) => item.id), ['b']);
+  assert.equal(moved.histories.b[0].id, 'a');
+});
+
+test('tin đổi (cảm xúc, thu hồi) thay đúng tin cũ, cả ở cuộc quản lý đang xem', () => {
+  const recalled = message(1, 'customer', { text: '', recalled: true });
+  const changed = actions.messageChanged({ sid: 'a', message: recalled });
+  assert.deepEqual(run(start('a', [message(1), message(2)]), changed).sessions[0].messages, [recalled, message(2)]);
+  const watching = run(actions.chatWatched(session('a', [message(1)])), changed, actions.sessionChanged({ sid: 'a', changes: { pinnedId: 1 } }));
+  assert.deepEqual([watching.watched.messages[0].recalled, watching.watched.pinnedId], [true, 1]);
+});

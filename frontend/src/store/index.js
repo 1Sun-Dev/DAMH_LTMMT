@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit';
 
 import { loadOutbox } from '~/services/outbox';
 import agentReducer, { initialState as agentInitial } from '~/store/slices/agentSlice';
+import managerReducer from '~/store/slices/managerSlice';
 import customerReducer, { initialState as customerInitial } from '~/store/slices/customerSlice';
 import { readDepartmentId } from '~/utils/routes';
 import { AGENT_OUTBOX, CUSTOMER_OUTBOX } from '~/utils/storageKeys';
@@ -16,6 +17,6 @@ export const createCustomerStore = () =>
 
 export const createAgentStore = () =>
   configureStore({
-    reducer: { agent: agentReducer },
+    reducer: { agent: agentReducer, manager: managerReducer },
     preloadedState: { agent: { ...agentInitial, outbox: loadOutbox(sessionStorage, AGENT_OUTBOX) } },
   });

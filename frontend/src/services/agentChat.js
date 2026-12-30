@@ -1,4 +1,6 @@
 import { ChatSocket } from '~/services/chatSocket';
+import { makeManagerClient } from '~/services/managerClient';
+import { makeMessageClient } from '~/services/messageClient';
 import { makeNotifier } from '~/services/noticeTimer';
 import { makeProfileClient } from '~/services/profileClient';
 import { makeResender, newCid } from '~/services/outbox';
@@ -43,7 +45,7 @@ export function createAgentChat(store) {
   });
 
   const isOpenSession = (sid) => getState().sessions.some((session) => session.id === sid && !session.closed);
-  const sendMessage = (item) => socket.send({ type: 'msg', sessionId: item.sid, text: item.text, cid: item.cid });
+  const sendMessage = (item) => socket.send({ type: 'msg', sessionId: item.sid, text: item.text, cid: item.cid, replyTo: item.replyTo });
   const resender = makeResender(() => getState().outbox.filter((item) => isOpenSession(item.sid)), sendMessage);
   const typing = makeTypingNotifier((on) => {
     const { current } = getState();
@@ -56,6 +58,7 @@ export function createAgentChat(store) {
   const seen = makeSeenReporter(getOpenSession, 'agent', (sessionId, upTo) => socket.send({ type: 'seen', sessionId, upTo }));
   const notify = makeNotifier((text) => dispatch(actions.noticeChanged(text)));
   const uploader = makeUploader({ dispatch, actions, getToken: () => token, notify });
+  const messages = makeMessageClient({ socket, dispatch, actions, notify });
   const profile = makeProfileClient({
     socket,
     dispatch,
@@ -84,6 +87,8 @@ export function createAgentChat(store) {
     if (!socket.send(message)) notify('Đang mất kết nối, thao tác chưa thực hiện được.');
   }
 
+  const manager = makeManagerClient({ dispatch, command, notify });
+
   function select(sid) {
     typing.stop(); // tắt "đang gõ" ở khách cũ trước khi chuyển sang khách mới
     dispatch(actions.sessionSelected(sid));
@@ -94,8 +99,8 @@ export function createAgentChat(store) {
       token = message.token;
       sessionStorage.setItem(AGENT_TOKEN, token);
       seen.resume();
-      const { username, name, role, department, phone, email, avatar, departments, maxSessions, sessions } = message;
-      const me = { username, name, role, department, phone, email, avatar };
+      const { username, name, role, department, phone, email, avatar, mustChangePassword, departments, maxSessions, sessions } = message;
+      const me = { username, name, role, department, phone, email, avatar, mustChangePassword };
       dispatch(actions.loggedIn({ me, departments, maxSessions, sessions, autoOpen: canAutoOpen() }));
       resender.flush();
       // Server quên những gì quản lý đang xem mỗi khi nối lại, nên phải xin xem lại
@@ -128,11 +133,14 @@ export function createAgentChat(store) {
     queue: (message) => dispatch(actions.queueLoaded(message.items)),
     agents: (message) => dispatch(actions.agentsLoaded(message.agents)),
     notes: (message) => dispatch(actions.notesLoaded(message.items)),
+    departments: (message) => dispatch(actions.departmentsLoaded(message.items)),
+    templates: (message) => dispatch(actions.templatesLoaded(message.items)),
     active_chats: (message) => dispatch(actions.activeChatsLoaded(message.items)),
     chat_view: (message) => dispatch(actions.chatWatched(message.session)),
     monitor(message) {
       if (monitoring) dispatch(actions.networkLoaded(message));
     },
+    customer_history: ({ sessionId, sessions }) => dispatch(actions.customerHistoryLoaded({ sid: sessionId, sessions })),
     agent_saved({ username }) {
       if (username !== creating) return;
       creating = null;
@@ -144,6 +152,12 @@ export function createAgentChat(store) {
       resender.later();
     },
     ...profile.handlers,
+    password_changed(message) {
+      profile.handlers.password_changed(message);
+      dispatch(actions.passwordChanged());
+    },
+    ...manager.handlers,
+    ...messages.handlers,
     error(message) {
       if (profile.handleError(message.message)) return; // lỗi của hộp profile thì hiện trong hộp đó
       picking = null; // khách đã có người khác nhận, hoặc vừa rời đi
@@ -154,6 +168,8 @@ export function createAgentChat(store) {
   return {
     /** Ai đang xem: để tải ảnh, video bằng đúng token của màn này (quản lý cũng dùng token này). */
     viewer: 'agent',
+    ...messages.commands,
+    ...manager.commands,
     saveProfile: profile.save,
     changePassword: profile.changePassword,
     uploadAvatar: profile.uploadAvatar,
@@ -179,8 +195,9 @@ export function createAgentChat(store) {
       dispatch(actions.draftChanged({ sid, text }));
       typing.poke();
     },
-    send(sid, text) {
-      const item = { sid, cid: newCid(), text };
+    /** replyTo = mã tin đang trả lời, không có thì là tin thường. */
+    send(sid, text, replyTo) {
+      const item = { sid, cid: newCid(), text, replyTo };
       dispatch(actions.messageQueued(item));
       sendMessage(item);
       typing.stop();
@@ -199,6 +216,9 @@ export function createAgentChat(store) {
       command({ type: 'agent_create', ...agent });
     },
     setAgentDisabled: (username, disabled) => command({ type: 'agent_set_disabled', username, disabled }),
+    setAgentMax: (username, max) => command({ type: 'agent_set_max', username, max }),
+    /** Các cuộc chat khác của khách ở phiên sid. Mất mạng thì thôi, có mạng lại màn sẽ tự hỏi. */
+    loadCustomerHistory: (sid) => socket.send({ type: 'customer_history', sessionId: sid }),
     watchChat: (sid) => command({ type: 'chat_watch', sessionId: sid }),
     stopWatching() {
       dispatch(actions.chatWatched(null));

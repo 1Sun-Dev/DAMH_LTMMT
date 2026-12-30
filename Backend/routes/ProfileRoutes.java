@@ -11,7 +11,7 @@ final class ProfileRoutes {
     static void register(Router router) {
         router.on("profile_update", Auth::signedIn, ProfileController::update);
         // Băm mật khẩu chậm nên không giữ ổ khóa chung, service tự khóa
-        router.onSlow("password_change", Auth::signedIn, ProfileController::changePassword);
+        router.onSlow("password_change", Auth::beforePasswordChange, ProfileController::changePassword);
         router.on("avatar_remove", Auth::signedIn, ProfileController::removeAvatar);
     }
 }

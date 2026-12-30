@@ -18,7 +18,7 @@ import java.util.Map;
 public final class ChatService {
     private ChatService() {}
 
-    public static void sendMessage(User user, Session session, String text, String cid) {
+    public static void sendMessage(User user, Session session, String text, String cid, long replyTo) {
         if (session.status == SessionStatus.ENDED) {
             throw new AppError(Errors.SESSION_ENDED);
         }
@@ -27,7 +27,11 @@ public final class ChatService {
             return;
         }
 
-        addFromUser(user, session, text, cid, null);
+        // Tin gốc vừa bị thu hồi thì vẫn gửi, chỉ bỏ phần trích: chặn lại là khách mất câu vừa gõ
+        if (MessageService.findChatMessage(session, replyTo) == null) {
+            replyTo = 0;
+        }
+        addFromUser(user, session, text, cid, null, replyTo);
     }
 
     /**
@@ -35,20 +39,21 @@ public final class ChatService {
      * Nội dung chữ để trống, giao diện nhìn trường attachment để vẽ ảnh hay video. Trả về mã tin.
      */
     public static long sendAttachment(User user, Session session, Map<String, Object> attachment, String cid) {
-        addFromUser(user, session, "", cid, attachment);
+        addFromUser(user, session, "", cid, attachment, 0);
         return session.lastMessageId;
     }
 
     /** Khách gửi thì gia hạn token; nhân viên gửi thì ghi lúc hoạt động gần nhất (để chia khách công bằng). */
-    private static void addFromUser(User user, Session session, String text, String cid, Map<String, Object> attachment) {
+    private static void addFromUser(User user, Session session, String text, String cid,
+                                    Map<String, Object> attachment, long replyTo) {
         if (user.role == Role.CUSTOMER) {
             Customer customer = CustomerModel.findByUsername(user.id);
             CustomerTokenService.renew(customer);
-            addMessage(session, "customer", customer.name, text, cid, attachment);
+            addMessage(session, "customer", customer.name, text, cid, attachment, replyTo);
         } else {
             Agent agent = AgentModel.findByUsername(user.id);
             agent.lastActiveAt = System.currentTimeMillis();
-            addMessage(session, "agent", agent.name, text, cid, attachment);
+            addMessage(session, "agent", agent.name, text, cid, attachment, replyTo);
         }
     }
 
@@ -61,17 +66,17 @@ public final class ChatService {
     }
 
     public static void addSystemMessage(Session session, String text) {
-        addMessage(session, "system", "Hệ thống", text, null, null);
+        addMessage(session, "system", "Hệ thống", text, null, null, 0);
     }
 
     /** Vấn đề khách nhập ở form là câu đầu tiên khách nói, nên hiện như một tin nhắn của khách. */
     public static void addIssueMessage(Session session) {
-        addMessage(session, "customer", session.customerName, session.issue, null, null);
+        addMessage(session, "customer", session.customerName, session.issue, null, null, 0);
     }
 
     /** Thêm tin vào lịch sử, lưu xuống file, rồi gửi cho cả hai phía. */
     private static void addMessage(Session session, String from, String name, String text, String cid,
-                                   Map<String, Object> attachment) {
+                                   Map<String, Object> attachment, long replyTo) {
         session.lastMessageId = session.lastMessageId + 1;
 
         Map<String, Object> message = new LinkedHashMap<>();
@@ -83,6 +88,9 @@ public final class ChatService {
         message.put("cid", cid);
         if (attachment != null) {
             message.put("attachment", attachment); // tin chữ thường không có trường này, giữ đúng định dạng cũ
+        }
+        if (replyTo != 0) {
+            message.put("replyTo", replyTo); // chỉ lưu mã tin gốc: tin gốc bị thu hồi thì phần trích cũng hết theo
         }
 
         session.messages.add(message);

@@ -1,13 +1,15 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+import { replaceMessage } from '~/store/slices/replaceMessage';
 import { removeUpload, uploadReducers } from '~/store/slices/uploadReducers';
 
 export const initialState = {
   view: 'loading', // loading | login | desk
   connected: false,
-  me: null, // {username, name, role: agent | manager, department, phone, email, avatar}
+  me: null, // {username, name, role: agent | manager, department, phone, email, avatar, mustChangePassword}
   profileMessage: null, // câu báo trong hộp profile: {tone: ok | error | info, text}
-  departments: [], // [{id, name}]
+  departments: [], // [{id, name, hidden}], có cả phòng đã ẩn
+  templates: [], // câu trả lời mẫu [{id, title, text}]
   maxSessions: 3,
   sessions: [], // [{id, customerName, issue, customerOnline, messages, unread, closed, note, typing}]
   current: null, // id phiên đang mở
@@ -16,6 +18,7 @@ export const initialState = {
   uploads: [], // ảnh, video đang gửi (xem uploadReducers.js)
   queue: [],
   agents: [],
+  histories: {}, // mã phiên -> các cuộc chat khác của khách đó [{id, createdAt, departmentName, open, messages}]
   notes: [], // lời nhắn chưa xử lý
   activeChats: [], // quản lý: mọi cuộc chat đang diễn ra [{sessionId, customer, name, issue, department, agent, agentName, agentOnline}]
   watched: null, // quản lý: cuộc chat đang mở xem, có đủ tin nhắn
@@ -37,6 +40,8 @@ function countUnanswered(messages) {
 const countUnseen = ({ messages, seenByAgent = 0 }) => messages.filter((message) => message.from === 'customer' && message.id > seenByAgent).length;
 
 const findSession = (state, sid) => state.sessions.find((session) => session.id === sid);
+/** Quản lý không có phiên nào, chỉ có cuộc đang mở xem. */
+const findChat = (state, sid) => (state.watched?.id === sid ? state.watched : findSession(state, sid));
 
 /** Trạng thái màn nhân viên. Chỉ đổi dữ liệu, không gửi mạng; token không nằm ở đây. */
 const agentSlice = createSlice({
@@ -50,6 +55,16 @@ const agentSlice = createSlice({
     },
     profileMessageChanged(state, { payload }) {
       state.profileMessage = payload;
+    },
+    departmentsLoaded(state, { payload }) {
+      state.departments = payload;
+    },
+    templatesLoaded(state, { payload }) {
+      state.templates = payload;
+    },
+    /** Đã đổi mật khẩu tạm: vào được bàn làm việc. */
+    passwordChanged(state) {
+      state.me.mustChangePassword = false;
     },
     connected(state) {
       state.connected = true;
@@ -79,11 +94,11 @@ const agentSlice = createSlice({
       state.sessions = [session, ...state.sessions.filter((item) => item.id !== session.id)];
     },
     sessionChanged(state, { payload }) {
-      const session = findSession(state, payload.sid);
+      const session = findChat(state, payload.sid);
       if (session) Object.assign(session, payload.changes);
     },
     messageReceived(state, { payload: { sid, message } }) {
-      const session = state.watched?.id === sid ? state.watched : findSession(state, sid);
+      const session = findChat(state, sid);
       if (!session || session.messages.some((item) => item.id === message.id)) return; // đã có -> bỏ, chống trùng
       session.messages.push(message);
       if (message.from === 'customer') {
@@ -92,6 +107,16 @@ const agentSlice = createSlice({
       }
       if (message.cid) state.outbox = state.outbox.filter((item) => item.cid !== message.cid);
       if (message.cid) removeUpload(state, message.cid); // tin có file đã tới: bỏ bong bóng "đang gửi"
+    },
+    /** Tin cũ có thêm cảm xúc hoặc bị thu hồi. */
+    messageChanged(state, { payload: { sid, message } }) {
+      replaceMessage(findChat(state, sid), message);
+    },
+    customerHistoryLoaded(state, { payload: { sid, sessions } }) {
+      state.histories[sid] = sessions;
+      // Cuộc đã đóng mà nay nằm trong phần tin cũ thì bỏ dòng riêng của nó, để mỗi khách chỉ còn một dòng như Zalo
+      const pastIds = new Set(sessions.map((session) => session.id));
+      state.sessions = state.sessions.filter((session) => !session.closed || session.id === state.current || !pastIds.has(session.id));
     },
     messageQueued(state, { payload }) {
       state.outbox.push(payload);
@@ -108,6 +133,7 @@ const agentSlice = createSlice({
     sessionClosed(state, { payload }) {
       state.sessions = state.sessions.filter((session) => session.id !== payload);
       state.outbox = state.outbox.filter((item) => item.sid !== payload);
+      delete state.histories[payload];
       state.current = null;
     },
     queueLoaded(state, { payload }) {

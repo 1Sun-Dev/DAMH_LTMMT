@@ -7,6 +7,7 @@ import express.Request;
 import express.Response;
 import services.CustomerService;
 import services.HistoryService;
+import services.HoursService;
 import services.RatingService;
 import services.SessionService;
 import services.ViewService;
@@ -16,7 +17,8 @@ public final class CustomerController {
     private CustomerController() {}
 
     public static void departments(Request req, Response res) {
-        res.send("departments", "items", ViewService.departments());
+        String username = req.user == null ? null : req.user.id;
+        res.send("departments", "items", ViewService.departmentsForCustomer(username), "hours", HoursService.view());
     }
 
     /** Tên khách lấy từ kết nối đã đăng nhập, nên không xin được lịch sử của người khác. */

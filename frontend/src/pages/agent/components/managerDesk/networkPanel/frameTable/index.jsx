@@ -1,5 +1,5 @@
 import ListSection from '~/pages/agent/components/listSection';
-import DataTable from '~/pages/agent/components/managerDesk/networkPanel/dataTable';
+import DataTable from '~/pages/agent/components/managerDesk/dataTable';
 import { OPCODES } from '~/pages/agent/constants/opcodes';
 import { formatClock } from '~/pages/agent/helpers';
 

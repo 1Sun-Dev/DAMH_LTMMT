@@ -41,6 +41,7 @@ public final class ProfileService {
             view.put("phone", agent.phone);
             view.put("email", agent.email);
             view.put("avatar", agent.avatar);
+            view.put("department", agent.department);
         }
         return view;
     }
@@ -87,6 +88,8 @@ public final class ProfileService {
         synchronized (Database.LOCK) {
             String token = savePassword(user, newHash);
             NotifyService.passwordChanged(conn, token);
+            // Nhân viên vừa bị bắt đổi mật khẩu thì từ giờ mới tính là đang trực
+            QueueService.assignWaiting();
         }
     }
 
@@ -131,7 +134,7 @@ public final class ProfileService {
      * Báo cho người đang làm việc cùng: khách đổi thì nhân viên đang chat với khách đó thấy;
      * nhân viên đổi thì khách của họ và đồng nghiệp thấy. Quản lý luôn thấy qua danh sách của mình.
      */
-    private static void tellOthers(User user) {
+    static void tellOthers(User user) {
         if (user.role == Role.CUSTOMER) {
             for (Session session : SessionModel.findOpen(user.id)) {
                 NotifyService.customerProfile(session);
@@ -164,6 +167,7 @@ public final class ProfileService {
         }
         Agent agent = AgentModel.findByUsername(user.id);
         agent.passwordHash = newHash;
+        agent.mustChangePassword = false;
         String token = TokenUtil.newToken();
         AgentModel.setToken(agent, token);
         AgentModel.save();

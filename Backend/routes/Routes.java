@@ -15,6 +15,8 @@ public final class Routes {
         NoteRoutes.register(router);
         ShiftRoutes.register(router);
         ManagerRoutes.register(router);
+        ReportRoutes.register(router);
+        SettingRoutes.register(router);
         ProfileRoutes.register(router);
         return router;
     }

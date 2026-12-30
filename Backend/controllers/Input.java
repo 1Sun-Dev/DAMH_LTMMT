@@ -1,10 +1,14 @@
 package controllers;
 
+import configs.Config;
 import constants.AppError;
 import constants.Errors;
 import constants.Limits;
 import express.Request;
 import java.text.Normalizer;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 
 /**
@@ -21,6 +25,9 @@ final class Input {
     private static final String PHONE_PATTERN = "\\+?[0-9][0-9 .-]{6,18}[0-9]";
     /** Kiểm tra kiểu "có chữ, có @, có dấu chấm sau @". Đủ để bắt gõ nhầm, không cố kiểm tra hết chuẩn email. */
     private static final String EMAIL_PATTERN = "[^@\\s]+@[^@\\s]+\\.[^@\\s]+";
+
+    private static final String DAYS_PATTERN = "[1-7](,[1-7]){0,6}";
+    private static final String TIME_PATTERN = "([01][0-9]|2[0-3]):[0-5][0-9]";
 
     private Input() {}
 
@@ -159,6 +166,51 @@ final class Input {
             throw new AppError(Errors.STARS_INVALID);
         }
         return (int) stars;
+    }
+
+    /** Số khách tối đa của một nhân viên. */
+    static int maxSessions(Request req, String key) {
+        long max = req.number(key);
+        if (max < 1 || max > Config.highestMaxSessions) {
+            throw new AppError(Errors.MAX_SESSIONS_INVALID);
+        }
+        return (int) max;
+    }
+
+    /** Ngày dạng "2026-12-30", đúng kiểu ô chọn ngày của trình duyệt gửi lên. */
+    static LocalDate date(Request req, String key) {
+        String text = clean(req.text(key));
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new AppError(Errors.DATE_INVALID);
+        }
+    }
+
+    /** Báo cáo có một dòng cho mỗi ngày, nên khoảng ngày phải có giới hạn. */
+    static void checkRange(LocalDate from, LocalDate to) {
+        long days = ChronoUnit.DAYS.between(from, to) + 1;
+        if (days < 1 || days > Config.maxReportDays) {
+            throw new AppError(Errors.RANGE_INVALID);
+        }
+    }
+
+    /** Các thứ làm việc: "1,2,3" là thứ Hai, Ba, Tư. */
+    static String days(Request req, String key) {
+        String days = clean(req.text(key));
+        if (!days.matches(DAYS_PATTERN)) {
+            throw new AppError(Errors.DAYS_INVALID);
+        }
+        return days;
+    }
+
+    /** Giờ dạng "08:00". */
+    static String time(Request req, String key) {
+        String time = clean(req.text(key));
+        if (!time.matches(TIME_PATTERN)) {
+            throw new AppError(Errors.TIME_INVALID);
+        }
+        return time;
     }
 
     /** Bỏ ký tự ẩn và khoảng trắng hai đầu. Thiếu thì là chuỗi rỗng. */

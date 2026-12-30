@@ -36,6 +36,7 @@ public final class TransferService {
         to.sessionIds.add(session.id);
         to.lastActiveAt = System.currentTimeMillis();
         session.agent = to.username;
+        session.agentSince = session.lastMessageId;
         session.department = to.department;
         SessionModel.save();
 
@@ -68,7 +69,7 @@ public final class TransferService {
         if (to.role != Role.AGENT) {
             throw new AppError(Errors.RECEIVER_INVALID);
         }
-        if (!to.online) {
+        if (!to.online || to.mustChangePassword) {
             throw new AppError(Errors.RECEIVER_OFFLINE);
         }
         if (to.paused) {
@@ -80,7 +81,7 @@ public final class TransferService {
     }
 
     private static void checkDepartment(Session session, Department department) {
-        if (department == null) {
+        if (department == null || department.hidden) {
             throw new AppError(Errors.DEPARTMENT_INVALID);
         }
         if (department.id.equals(session.department)) {

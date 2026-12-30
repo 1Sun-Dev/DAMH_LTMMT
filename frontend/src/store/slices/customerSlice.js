@@ -1,5 +1,6 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+import { replaceMessage } from '~/store/slices/replaceMessage';
 import { removeUpload, uploadReducers } from '~/store/slices/uploadReducers';
 
 export const initialState = {
@@ -9,6 +10,7 @@ export const initialState = {
   profileMessage: null, // câu báo trong hộp profile: {tone: ok | error | info, text}
   authReason: '', // vì sao phải đăng nhập lại, trang /login hiện câu này
   departments: [], // [{id, name, online, waiting}], rỗng nếu server chưa chia phòng
+  hours: { open: true, text: '' }, // có đang trong giờ làm việc không, và giờ làm là mấy giờ
   department: '', // mã phòng khách vừa bấm, rỗng = chưa bấm. Đọc qua getViewedDepartment
   sessions: [], // mỗi phòng nhiều nhất một cuộc đang mở: [{id, status, department, position, agentName, agentOnline, messages, endReason, canRate, unread, typing}]
   history: { department: '', sessions: [] }, // cuộc chat cũ của một phòng: [{id, createdAt, messages}]
@@ -78,8 +80,9 @@ const customerSlice = createSlice({
       const session = getViewedSession(state);
       if (session) session.unread = 0;
     },
-    departmentsLoaded(state, { payload }) {
-      state.departments = payload;
+    departmentsLoaded(state, { payload: { items, hours } }) {
+      state.departments = items;
+      if (hours) state.hours = hours;
     },
     historyLoaded(state, { payload }) {
       state.history = payload;
@@ -142,6 +145,10 @@ const customerSlice = createSlice({
       if (message.from !== 'agent') return;
       session.typing = false;
       if (getViewedSession(state)?.id !== sid) session.unread += 1;
+    },
+    /** Tin cũ có thêm cảm xúc hoặc bị thu hồi. */
+    messageChanged(state, { payload: { sid, message } }) {
+      replaceMessage(findSession(state, sid), message);
     },
     noticeChanged(state, { payload }) {
       state.notice = payload;

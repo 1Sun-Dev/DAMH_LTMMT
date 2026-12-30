@@ -42,6 +42,18 @@ public final class SessionModel {
         return found;
     }
 
+    /** Mọi cuộc chat của một khách, đang mở hay đã xong, cũ trước mới sau. */
+    public static List<Session> findByCustomer(String username) {
+        List<Session> found = new ArrayList<>();
+        for (Session session : sessions.values()) {
+            if (username.equals(session.customer)) {
+                found.add(session);
+            }
+        }
+        found.sort(Comparator.comparingLong(session -> session.createdAt));
+        return found;
+    }
+
     /** Cuộc chat đang mở của khách ở một phòng. Mỗi phòng nhiều nhất một cuộc, không có thì trả null. */
     public static Session findOpenIn(String username, String department) {
         for (Session session : findOpen(username)) {
@@ -99,10 +111,14 @@ public final class SessionModel {
         row.put("endReason", session.endReason == null ? null : session.endReason.name());
         row.put("createdAt", session.createdAt);
         row.put("endedAt", session.endedAt);
+        row.put("waitingSince", session.waitingSince);
+        row.put("acceptedAt", session.acceptedAt);
         row.put("rating", session.rating);
         row.put("ratingComment", session.ratingComment);
         row.put("seenByCustomer", session.seenByCustomer);
         row.put("seenByAgent", session.seenByAgent);
+        row.put("pinnedId", session.pinnedId);
+        row.put("agentSince", session.agentSince);
         row.put("messages", session.messages);
         return row;
     }
@@ -121,8 +137,12 @@ public final class SessionModel {
         session.ratingComment = Json.str(row, "ratingComment");
 
         // Các trường dưới file cũ có thể chưa có
+        session.waitingSince = Json.num(row, "waitingSince", session.createdAt);
+        session.acceptedAt = Json.num(row, "acceptedAt", 0);
         session.seenByCustomer = Json.num(row, "seenByCustomer", 0);
         session.seenByAgent = Json.num(row, "seenByAgent", 0);
+        session.pinnedId = Json.num(row, "pinnedId", 0);
+        session.agentSince = Json.num(row, "agentSince", 0);
         session.department = readDepartment(row);
         session.endReason = readEndReason(row, session.status);
 

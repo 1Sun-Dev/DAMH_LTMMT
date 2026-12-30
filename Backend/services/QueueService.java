@@ -1,6 +1,5 @@
 package services;
 
-import configs.Config;
 import constants.AppError;
 import constants.Errors;
 import entities.Agent;
@@ -96,6 +95,7 @@ public final class QueueService {
 
         session.agent = null;
         session.status = SessionStatus.WAITING;
+        session.waitingSince = System.currentTimeMillis();
         session.department = department;
         QueueModel.addFirst(department, session.id);
     }
@@ -119,6 +119,10 @@ public final class QueueService {
         QueueModel.remove(session.department, session.id);
         session.status = SessionStatus.ACTIVE;
         session.agent = agent.username;
+        session.agentSince = session.lastMessageId;
+        if (session.acceptedAt == 0) {
+            session.acceptedAt = System.currentTimeMillis();
+        }
         agent.sessionIds.add(session.id);
         // Vừa nhận khách thì không còn là người rảnh lâu nhất, kể cả khi chưa kịp nhắn
         agent.lastActiveAt = System.currentTimeMillis();
@@ -156,10 +160,10 @@ public final class QueueService {
     }
 
     public static boolean isFull(Agent agent) {
-        return agent.sessionIds.size() >= Config.maxSessionsPerAgent;
+        return agent.sessionIds.size() >= agent.maxSessions;
     }
 
-    /** Đang trực = đang online và không tạm nghỉ. */
+    /** Đang trực = đang online, không tạm nghỉ, và không bị bắt đổi mật khẩu. */
     private static boolean isOnDuty(Agent agent, String department) {
         if (agent.role != Role.AGENT) {
             return false;
@@ -167,7 +171,7 @@ public final class QueueService {
         if (!agent.online) {
             return false;
         }
-        if (agent.paused) {
+        if (agent.paused || agent.mustChangePassword) {
             return false;
         }
         return department.equals(agent.department);

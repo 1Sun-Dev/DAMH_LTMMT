@@ -52,6 +52,14 @@ public final class SessionService {
         return session;
     }
 
+    /** Để đọc: nhân viên chỉ được phiên mình phụ trách, quản lý được mọi phiên đang diễn ra. */
+    public static Session findForStaff(User user, String sessionId) {
+        if (user.role == Role.MANAGER) {
+            return findActive(sessionId);
+        }
+        return findForUser(user, sessionId);
+    }
+
     /** sessionId do trình duyệt gửi lên nên không tin được, phải so lại chủ của phiên. */
     private static Session findForCustomer(String username, String sessionId) {
         if (sessionId == null) {

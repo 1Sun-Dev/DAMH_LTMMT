@@ -27,6 +27,10 @@ public final class Errors {
     public static final String MESSAGE_EMPTY = "Tin nhắn trống";
     public static final String MESSAGE_TOO_LONG = "Tin nhắn quá dài (tối đa 2000 ký tự)";
     public static final String SEEN_INVALID = "Mã tin đã xem không hợp lệ";
+    public static final String MESSAGE_NOT_FOUND = "Tin nhắn này không còn hoặc đã được thu hồi";
+    public static final String NOT_YOUR_MESSAGE = "Chỉ thu hồi được tin của chính bạn";
+    public static final String CANNOT_RECALL_ISSUE = "Không thu hồi được câu mở đầu cuộc chat";
+    public static final String REACTION_INVALID = "Cảm xúc không hợp lệ";
     public static final String SESSION_ENDED = "Phiên đã kết thúc";
 
     public static final String FILE_TYPE_INVALID = "Chỉ gửi được ảnh JPG, PNG, GIF, WEBP hoặc video MP4, WEBM";
@@ -71,7 +75,27 @@ public final class Errors {
     public static final String NAME_INVALID = "Vui lòng nhập họ tên (≤50 ký tự)";
     public static final String PASSWORD_INVALID = "Mật khẩu phải từ 8 đến 200 ký tự";
     public static final String USERNAME_TAKEN = "Tên đăng nhập đã tồn tại";
+    public static final String MAX_SESSIONS_INVALID = "Số khách tối đa phải từ 1 đến 20";
     public static final String AGENT_INVALID = "Không tìm thấy nhân viên này";
+
+    public static final String MUST_CHANGE_PASSWORD = "Hãy đổi mật khẩu trước khi làm việc tiếp";
+
+    public static final String DATE_INVALID = "Ngày không hợp lệ";
+    public static final String RANGE_INVALID = "Khoảng ngày không hợp lệ (tối đa 92 ngày)";
+    public static final String RECORD_NOT_FOUND = "Không tìm thấy cuộc chat đã kết thúc này";
+
+    public static final String DEPARTMENT_NAME_INVALID = "Vui lòng nhập tên phòng (≤40 ký tự)";
+    public static final String DEPARTMENT_TAKEN = "Đã có phòng ban tên này";
+    public static final String LAST_DEPARTMENT = "Phải còn ít nhất một phòng đang hiện cho khách";
+    public static final String DAYS_INVALID = "Hãy chọn ít nhất một ngày làm việc";
+    public static final String TIME_INVALID = "Giờ không hợp lệ (ví dụ 08:00)";
+    public static final String HOURS_INVALID = "Giờ mở cửa phải trước giờ đóng cửa";
+    public static final String TEMPLATE_INVALID = "Vui lòng nhập tên câu mẫu (≤40 ký tự) và nội dung (≤500 ký tự)";
+    public static final String TEMPLATE_NOT_FOUND = "Câu mẫu này không còn";
+    public static final String TOO_MANY_TEMPLATES = "Đã đủ 50 câu mẫu, hãy xóa bớt";
+    public static final String CUSTOMER_INVALID = "Không tìm thấy tài khoản khách này";
+    public static final String BLOCK_REASON_INVALID = "Vui lòng nhập lý do chặn (≤200 ký tự)";
+    public static final String CUSTOMER_BLOCKED = "Tài khoản của bạn đã bị chặn. Hãy liên hệ với chúng tôi qua cách khác.";
 
     private Errors() {}
 }
