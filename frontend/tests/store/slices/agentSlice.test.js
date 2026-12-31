@@ -118,3 +118,12 @@ test('quản lý đang xem: tin nội bộ và trạng thái đang gõ vào đú
   state = reducer(state, actions.sessionChanged({ sid: 'w', changes: { typing: true, agent: 'ql1' } }));
   assert.deepEqual([state.watched.messages[0].internal, state.watched.typing, state.watched.agent], [true, true, 'ql1']);
 });
+
+test('bị nhắc trả lời khách thì đánh dấu, mình trả lời rồi thì bỏ; thông báo của quản lý lưu đủ', () => {
+  let state = run(start('a'), actions.sessionChanged({ sid: 'a', changes: { overdue: true } }));
+  assert.equal(state.sessions[0].overdue, true);
+  state = reducer(state, actions.messageReceived({ sid: 'a', message: message(7, 'agent') }));
+  assert.equal(state.sessions[0].overdue, false);
+  state = reducer(state, actions.announcementsLoaded([{ id: 'x', fromName: 'Lan', text: 'họp', ts: 1, read: false }]));
+  assert.equal(state.announcements[0].text, 'họp');
+});

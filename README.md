@@ -241,6 +241,8 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `chat_unwatch` | Quản lý | — | Thôi xem |
 | `chat_assign` | Quản lý | `sessionId`, `to` (username) | Giao khách của bất kỳ nhân viên nào cho người khác. Người nhận phải online, không tạm nghỉ và chưa đủ khách |
 | `chat_whisper` | Quản lý | `sessionId`, `text` (≤2000), `cid` | Nhắn riêng cho nhân viên đang phụ trách. Khách không nhận, tải lại trang cũng không thấy |
+| `announce` | Quản lý | `target` (all/department/agent), `targetId` (mã phòng hoặc tên đăng nhập), `text` (≤1000) | Gửi thông báo cho nhân viên. Người nhận chốt lúc gửi (nhân viên đang dùng, không tính người bị khóa) |
+| `announcement_read` | Nhân viên | `id` | Đánh dấu đã đọc một thông báo của mình |
 | `chat_take_over` | Quản lý | `sessionId` | Tiếp quản: nhân viên cũ rời cuộc, quản lý thành người phụ trách và nhắn, gửi ảnh, kết thúc như nhân viên |
 | `chat_search` | Quản lý | `from`, `to` (yyyy-MM-dd), `text`, `department`, `agent` (ba trường sau để trống được) | Tìm cuộc chat đã kết thúc, gõ không dấu cũng ra |
 | `chat_record` | Quản lý | `sessionId` | Đọc lại một cuộc đã kết thúc |
@@ -305,6 +307,10 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `profile_saved` | Chính người đó | `profile` {username, name, phone, email, avatar} | Đã lưu profile / đổi, bỏ ảnh |
 | `password_changed` | Chính người đó | `token` | Đổi mật khẩu xong, kèm token mới (token cũ hết dùng) |
 | `customer_profile` | Nhân viên đang chat với khách | `sessionId`, `customerName`, `customerAvatar`, `customerPhone`, `customerEmail` | Khách vừa đổi profile |
+| `announcements` | Nhân viên | `items[]` {id, fromName, text, ts, read} | Thông báo của mình, mới trước (lúc đăng nhập, có thông báo mới, vừa bấm đã đọc) |
+| `sent_announcements` | Quản lý | `items[]` {id, fromName, targetLabel, text, ts, total, readNames, unreadNames} | Thông báo đã gửi, ai đã đọc, ai chưa |
+| `reply_reminder` | Nhân viên phụ trách | `sessionId`, `customerName`, `minutes` | Khách nhắn mà chưa được trả lời quá `Config.replyRemindMs` (mặc định 3 phút) |
+| `reply_overdue` | Quản lý | `sessionId`, `customerName`, `agentName`, `minutes` | Quá `Config.replyEscalateMs` (mặc định 10 phút) vẫn chưa trả lời; dòng trong `active_chats` có `overdue: true` |
 | `pong` | Người gửi | — | Trả lời `ping` |
 
 ### Profile và ảnh đại diện
@@ -436,6 +442,7 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 | Nhắn tin, đã xem, kết thúc, thả cảm xúc, gửi ảnh | Cuộc của mình | Khách mình đang phụ trách | Chỉ cuộc mình đã tiếp quản |
 | Nhắn riêng cho nhân viên (tin nội bộ) | Không, cũng không thấy | Thấy, ở cuộc mình phụ trách | Có, ở cuộc đang diễn ra |
 | Tiếp quản cuộc chat | Không | Không | Có |
+| Gửi thông báo cho nhân viên | Không | Nhận, bấm "Đã đọc" | Gửi, xem ai đã đọc |
 | Thả cảm xúc, trả lời, ghim | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
 | Thu hồi tin | Tin của mình | Tin của mình, từ lúc nhận khách | Không |
 | Gửi ảnh, video | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |

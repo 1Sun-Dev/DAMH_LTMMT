@@ -138,6 +138,38 @@ public final class NotifyService {
         }
     }
 
+    // ----- Thông báo, nhắc việc -----
+
+    /** Danh sách thông báo của một nhân viên (gửi lúc đăng nhập, có thông báo mới, vừa bấm đã đọc). */
+    public static void announcements(Agent agent) {
+        emit(agent.conn, "announcements", "items", AnnouncementService.forAgent(agent));
+    }
+
+    /** Mọi quản lý đang online: thông báo đã gửi kèm ai đã đọc. */
+    public static void sentAnnouncements() {
+        List<Object> items = AnnouncementService.forManager();
+        for (Agent agent : AgentModel.findAll()) {
+            if (agent.role == Role.MANAGER) {
+                emit(agent.conn, "sent_announcements", "items", items);
+            }
+        }
+    }
+
+    /** Nhắc nhân viên: khách đang chờ bạn trả lời. */
+    public static void replyReminder(Session session, long minutes) {
+        emit(agentConn(session), "reply_reminder", "sessionId", session.id, "customerName", session.customerName, "minutes", minutes);
+    }
+
+    /** Báo mọi quản lý: một cuộc chat để khách chờ quá lâu. */
+    public static void replyOverdue(Session session, String agentName, long minutes) {
+        for (Agent agent : AgentModel.findAll()) {
+            if (agent.role == Role.MANAGER) {
+                emit(agent.conn, "reply_overdue", "sessionId", session.id, "customerName", session.customerName,
+                    "agentName", agentName, "minutes", minutes);
+            }
+        }
+    }
+
     // ----- Profile -----
 
     /** Lưu profile xong: trả lại bản mới cho chính người đó vẽ lại. */

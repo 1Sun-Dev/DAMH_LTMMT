@@ -18,6 +18,13 @@ public final class Config {
     /** Cuộc chat không có tin mới lâu thế này thì tự đóng, để khách không giữ chỗ của nhân viên mãi. */
     public static long idleChatMs = 15 * MINUTE;
 
+    /** Khách nhắn mà nhân viên chưa trả lời quá lâu thế này thì nhắc nhân viên. */
+    public static long replyRemindMs = 3 * MINUTE;
+    /** Quá lâu thế này vẫn chưa trả lời thì báo quản lý. */
+    public static long replyEscalateMs = 10 * MINUTE;
+    /** Mỗi người xem lại được bao nhiêu thông báo gần nhất. */
+    public static int maxAnnouncementsShown = 30;
+
     /** Khách xem lại được bao nhiêu cuộc chat cũ gần nhất của mỗi phòng. */
     public static int maxHistorySessions = 10;
 

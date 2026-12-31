@@ -9,6 +9,7 @@ export const initialState = {
   audit: null, // nhật ký thao tác, mới trước cũ sau: [{ts, username, name, text}]
   blocked: null, // khách đang bị chặn: [{username, name, reason, blockedAt}]
   hours: null, // giờ làm việc: {enabled, days: '1,2,3', open: '08:00', close}
+  sentAnnouncements: [], // thông báo đã gửi, mới trước: [{id, fromName, targetLabel, text, ts, total, readNames, unreadNames}]
   saved: {}, // loại form -> đã lưu mấy lần. Số đổi thì form dùng nó làm key sẽ tự trống lại
 };
 
@@ -32,6 +33,9 @@ const managerSlice = createSlice({
     },
     blockedLoaded(state, { payload }) {
       state.blocked = payload;
+    },
+    sentAnnouncementsLoaded(state, { payload }) {
+      state.sentAnnouncements = payload;
     },
     hoursLoaded(state, { payload }) {
       state.hours = payload;

@@ -10,6 +10,9 @@ export function makeManagerClient({ dispatch, command, notify }) {
       audit: ({ items }) => dispatch(actions.auditLoaded(items)),
       blocked_customers: ({ items }) => dispatch(actions.blockedLoaded(items)),
       hours: ({ hours }) => dispatch(actions.hoursLoaded(hours)),
+      sent_announcements: ({ items }) => dispatch(actions.sentAnnouncementsLoaded(items)),
+      /** Một cuộc chat để khách chờ trả lời quá lâu. Danh sách cuộc chat tự tô đỏ theo tin active_chats. */
+      reply_overdue: ({ customerName, agentName, minutes }) => notify(`${customerName} đã chờ ${agentName} trả lời ${minutes} phút.`),
       saved({ kind, message }) {
         dispatch(actions.formSaved(kind));
         notify(message);
@@ -34,6 +37,8 @@ export function makeManagerClient({ dispatch, command, notify }) {
       blockCustomer: (username, reason) => command({ type: 'customer_block', username, reason }),
       unblockCustomer: (username) => command({ type: 'customer_unblock', username }),
       loadBlocked: () => command({ type: 'blocked_customers' }),
+      /** target = all | department | agent; targetId = mã phòng hoặc tên đăng nhập. */
+      announce: (target, targetId, text) => command({ type: 'announce', target, targetId, text }),
     },
   };
 }

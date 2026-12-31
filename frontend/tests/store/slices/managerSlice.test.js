@@ -28,3 +28,9 @@ test('server báo saved: đánh dấu form đã xong và hiện câu báo', () =
   assert.deepEqual(dispatched, [actions.formSaved('customer')]);
   assert.deepEqual(notices, ['Đã chặn']);
 });
+
+test('quản lý: danh sách thông báo đã gửi kèm ai đã đọc', () => {
+  const item = { id: 'x', targetLabel: 'Phòng Tư vấn', text: 'họp', total: 2, readNames: ['An'], unreadNames: ['Bình'] };
+  const state = reducer(initialState, actions.sentAnnouncementsLoaded([item]));
+  assert.equal(state.sentAnnouncements[0].readNames[0], 'An');
+});

@@ -286,6 +286,7 @@ public final class ViewService {
         row.put("agent", agent.username);
         row.put("agentName", agent.name);
         row.put("agentAvatar", agent.avatar);
+        row.put("overdue", ReminderService.isOverdue(session)); // khách chờ trả lời quá lâu, đã báo quản lý
         row.put("agentOnline", agent.online);
         return row;
     }

@@ -6,10 +6,12 @@ import ConfirmDialog from '~/components/common/confirmDialog';
 import Notice from '~/components/common/notice';
 import { useDocumentTitle } from '~/hooks/useDocumentTitle';
 import ChatLayout from '~/layouts/chatLayout';
+import AnnouncementPanel from '~/pages/agent/components/managerDesk/announcementPanel';
 import AuditList from '~/pages/agent/components/managerDesk/auditList';
 import ChatMonitor from '~/pages/agent/components/managerDesk/chatMonitor';
 import LongWaitBar from '~/pages/agent/components/managerDesk/longWaitBar';
 import NetworkPanel from '~/pages/agent/components/managerDesk/networkPanel';
+import OverdueBar from '~/pages/agent/components/managerDesk/overdueBar';
 import QueueBoard from '~/pages/agent/components/managerDesk/queueBoard';
 import RecordSearch from '~/pages/agent/components/managerDesk/recordSearch';
 import ReportPanel from '~/pages/agent/components/managerDesk/reportPanel';
@@ -71,11 +73,13 @@ export default function ManagerDesk() {
       {tab !== 'chats' && tab !== 'records' && (
         <main className="min-w-0 flex-1 overflow-y-auto">
           <LongWaitBar queue={queue} />
+          <OverdueBar activeChats={activeChats} />
           <Notice connected={connected} text={notice} />
           <div className="mx-auto max-w-content px-4 pb-8 pt-6 md:px-8">
             <h1 className="px-4 text-page-title">{tabs.find((item) => item.id === tab).label}</h1>
             {tab === 'queues' && <QueueBoard rooms={groupByDepartment(departments, queue, agents, activeChats)} departments={departments} />}
             {tab === 'staff' && <StaffPanel key={`${createdAgent}-${saved.staff}`} agents={agents} departments={departments} onCreate={chat.createAgent} onLock={changeLock} />}
+            {tab === 'staff' && <AnnouncementPanel departments={departments} agents={agents} />}
             {tab === 'notes' && <NoteList title="Cần liên hệ lại" notes={notes} departments={departments} onDone={chat.finishNote} />}
             {tab === 'report' && <ReportPanel />}
             {tab === 'audit' && <AuditList />}

@@ -7,3 +7,6 @@ export function isLongWait(since, now) {
 
 /** Bao nhiêu khách trong hàng đang chờ quá lâu. */
 export const countLongWaits = (queue, now) => queue.filter((item) => isLongWait(item.since, now)).length;
+
+/** Số cuộc chat đang để khách chờ trả lời quá lâu (server đã báo quản lý, dòng có overdue = true). */
+export const countOverdue = (activeChats) => activeChats.filter((chat) => chat.overdue).length;

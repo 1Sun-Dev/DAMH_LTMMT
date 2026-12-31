@@ -135,6 +135,12 @@ export function createAgentChat(store) {
     queue: (message) => dispatch(actions.queueLoaded(message.items)),
     agents: (message) => dispatch(actions.agentsLoaded(message.agents)),
     notes: (message) => dispatch(actions.notesLoaded(message.items)),
+    announcements: (message) => dispatch(actions.announcementsLoaded(message.items)),
+    /** Khách nhắn mà mình chưa trả lời quá lâu. */
+    reply_reminder({ sessionId, customerName, minutes }) {
+      changeSession(sessionId, { overdue: true });
+      notify(`${customerName} đang chờ bạn trả lời (${minutes} phút).`);
+    },
     departments: (message) => dispatch(actions.departmentsLoaded(message.items)),
     templates: (message) => dispatch(actions.templatesLoaded(message.items)),
     active_chats: (message) => dispatch(actions.activeChatsLoaded(message.items)),
@@ -236,6 +242,7 @@ export function createAgentChat(store) {
       socket.send({ type: 'monitor_stop' });
     },
     assignChat: (sid, to) => command({ type: 'chat_assign', sessionId: sid, to }),
+    readAnnouncement: (id) => command({ type: 'announcement_read', id }),
     /** Nhắn riêng cho nhân viên đang phụ trách, khách không thấy. */
     whisper: (sid, text) => command({ type: 'chat_whisper', sessionId: sid, text, cid: newCid() }),
     /** Quản lý nhận khách về mình; server gửi lại chat_view có agent là mình. */

@@ -39,6 +39,9 @@ public final class ConnectionService {
         NotifyService.templates(agent);
         if (agent.role == Role.MANAGER) {
             NotifyService.hours(agent);
+            NotifyService.sentAnnouncements();
+        } else {
+            NotifyService.announcements(agent);
         }
         // Vừa có người trực: có thể nhận khách đang chờ
         QueueService.assignWaiting();

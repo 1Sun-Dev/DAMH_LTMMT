@@ -119,6 +119,7 @@ public final class SessionModel {
         row.put("seenByAgent", session.seenByAgent);
         row.put("pinnedId", session.pinnedId);
         row.put("agentSince", session.agentSince);
+        row.put("reminders", session.reminders);
         row.put("messages", session.messages);
         row.put("internal", session.internalMessages);
         return row;
@@ -144,6 +145,7 @@ public final class SessionModel {
         session.seenByAgent = Json.num(row, "seenByAgent", 0);
         session.pinnedId = Json.num(row, "pinnedId", 0);
         session.agentSince = Json.num(row, "agentSince", 0);
+        session.reminders = (int) Json.num(row, "reminders", 0);
         session.department = readDepartment(row);
         session.endReason = readEndReason(row, session.status);
 

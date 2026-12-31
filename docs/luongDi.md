@@ -66,6 +66,8 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Quản lý thôi xem | `chat_unwatch` | `ManagerController.unwatchChat` | `ManagerService.unwatchChat` |
 | Quản lý giao khách | `chat_assign` | `ManagerController.assignChat` | `ManagerService.assignChat` → `TransferService.toAgentByManager` |
 | Quản lý nhắn riêng cho nhân viên | `chat_whisper` | `ManagerController.whisper` | `ManagerService.whisper` → `ChatService.addInternalMessage` → `NotifyService.internalMessage` (không gửi cho khách) |
+| Quản lý gửi thông báo | `announce` | `AnnouncementController.send` | `AnnouncementService.send` (chốt người nhận) → `NotifyService.announcements` / `sentAnnouncements` |
+| Nhân viên bấm "Đã đọc" | `announcement_read` | `AnnouncementController.markRead` | `AnnouncementService.markRead` |
 | Quản lý tiếp quản cuộc chat | `chat_take_over` | `ManagerController.takeOver` | `ManagerService.takeOver` → `TransferService.toManager`; sau đó quản lý nhắn qua `msg` như nhân viên |
 | Tra cứu chat đã kết thúc | `chat_search`, `chat_record` | `ReportController.search` / `openRecord` | `RecordService.search` / `open` |
 | Báo cáo | `report` | `ReportController.report` | `ReportService.create`: đi một vòng qua mọi phiên, cộng dồn vào dòng của ngày, phòng, nhân viên |
@@ -89,6 +91,7 @@ Ba việc không ai bấm, `jobs/` tự chạy mỗi giây:
 
 - `AgentTimeoutJob`: nhân viên mất mạng quá 30 giây thì trả khách về đầu hàng đợi.
 - `CustomerTimeoutJob`: khách đang chờ mà vắng quá 3 phút thì bị loại khỏi hàng.
+- `ReplyReminderJob`: khách nhắn mà chưa được trả lời quá 3 phút thì nhắc nhân viên, quá 10 phút thì báo quản lý (`ReminderService`, mỗi tin chỉ nhắc một lần).
 - `IdleChatJob`: cuộc chat không có tin mới quá 15 phút thì tự đóng, trả chỗ cho khách khác.
 
 ## Java đặt cạnh JS

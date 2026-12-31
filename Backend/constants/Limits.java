@@ -21,6 +21,7 @@ public final class Limits {
     public static final int TEMPLATE_TITLE = 40;
     public static final int TEMPLATE_TEXT = 500;
     public static final int BLOCK_REASON = 200;
+    public static final int ANNOUNCEMENT = 1000;
 
     private Limits() {}
 }

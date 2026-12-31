@@ -36,6 +36,8 @@ public final class Session {
     public long pinnedId;
     /** Nhân viên hiện tại nhận khách sau tin số mấy. Tin trước đó là của người khác nên không được thu hồi. */
     public long agentSince;
+    /** Số lần nhân viên bị nhắc vì để khách chờ trả lời quá lâu, để báo cáo. */
+    public int reminders;
     public final List<Map<String, Object>> messages = new ArrayList<>();
     /**
      * Tin nội bộ quản lý nhắn riêng cho nhân viên. Để riêng một danh sách, không trộn vào messages,
@@ -52,4 +54,7 @@ public final class Session {
     public long customerLeftAt;
     /** Lúc có tin nhắn gần nhất, để biết cuộc chat đã im lặng bao lâu. */
     public long lastMessageAt;
+    /** Đã nhắc nhân viên / đã báo quản lý cho tin khách số mấy, để mỗi tin chỉ nhắc một lần. */
+    public long remindedFor;
+    public long escalatedFor;
 }

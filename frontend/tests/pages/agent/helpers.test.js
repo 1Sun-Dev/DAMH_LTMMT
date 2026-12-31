@@ -67,3 +67,9 @@ test('tin cuối là tin nội bộ của quản lý thì dòng xem trước ghi
   const session = { issue: 'x', messages: [{ from: 'manager', internal: true, text: 'Giảm 10% cho khách' }] };
   assert.equal(getSessionPreview(session), 'Quản lý nhắn riêng: Giảm 10% cho khách');
 });
+
+test('đếm cuộc chat để khách chờ trả lời quá lâu; dòng xem trước báo khách đang chờ', async () => {
+  const { countOverdue } = await import('~/pages/agent/helpers');
+  assert.equal(countOverdue([{ overdue: true }, { overdue: false }, {}]), 1);
+  assert.equal(getSessionPreview({ issue: 'x', overdue: true, messages: [{ from: 'customer', text: 'alo' }] }), '⏰ Khách đang chờ bạn trả lời');
+});

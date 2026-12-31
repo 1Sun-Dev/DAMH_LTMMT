@@ -1638,7 +1638,7 @@ public final class ChatTest {
 
             Path db = dir.resolve("db.json");
             Map<String, Object> tables = Json.parseObject(fileText(db));
-            check(tables.keySet().equals(new HashSet<>(Arrays.asList("departments", "agents", "customers", "sessions", "notes", "ratings", "media", "audit", "templates", "settings"))), "thiếu bảng: " + tables.keySet());
+            check(tables.keySet().equals(new HashSet<>(Arrays.asList("departments", "agents", "customers", "sessions", "notes", "ratings", "media", "audit", "templates", "settings", "announcements"))), "thiếu bảng: " + tables.keySet());
             check(list(tables.get("sessions")).size() == 1 && list(tables.get("departments")).size() == 5, "tắt server phải ghi đủ dữ liệu");
 
             String broken = "{\"agents\": [";
@@ -1670,6 +1670,8 @@ public final class ChatTest {
             for (String type : new String[]{"chat_search", "chat_record", "report", "audit"}) allowed.put(type, "Q");
             for (String type : new String[]{"department_create", "department_rename", "department_hide", "hours_save", "template_save", "template_remove", "customer_block", "customer_unblock", "blocked_customers"}) allowed.put(type, "Q");
             for (String type : new String[]{"profile_update", "password_change", "avatar_remove"}) allowed.put(type, "KNQ");
+            allowed.put("announce", "Q");
+            allowed.put("announcement_read", "N");
             check(allowed.keySet().equals(routes.Routes.create().types()), "bảng quyền thiếu hoặc thừa lệnh: " + routes.Routes.create().types());
 
             Map<String, Client> people = new LinkedHashMap<>();
@@ -2584,6 +2586,102 @@ public final class ChatTest {
             qlBack.send("type", "chat_record", "sessionId", sessionId);
             check(Json.stringify(qlBack.await("chat_record", m -> true, 3000)).contains(secret), "quản lý tra cứu lại vẫn thấy tin nội bộ");
             again.stop();
+        });
+
+        test("46. Thông báo cho nhân viên và nhắc bỏ quên khách: đúng người nhận, biết ai đã đọc, nhắc đúng một lần", () -> {
+            Path dir = Files.createTempDirectory("chattest-thong-bao");
+            ChatApp server = new ChatApp(0, dir, Paths.get("web-dist"));
+            server.start();
+            port = server.getPort();
+            long normalRemind = Config.replyRemindMs;
+            long normalEscalate = Config.replyEscalateMs;
+            Config.replyRemindMs = 1500;
+            Config.replyEscalateMs = 3000;
+            try {
+                Client an = Client.connect("An");
+                loginToken(an, "nv1", "matkhau1");
+                Client binh = Client.connect("Bình");
+                loginToken(binh, "nv2", "matkhau2");
+                Client kyThuat = Client.connect("Kỹ thuật");
+                loginToken(kyThuat, "nv3", "matkhau3");
+                Client ql = Client.connect("Quản lý");
+                loginToken(ql, "ql1", "matkhauql1");
+
+                // Gửi cho phòng Tư vấn: An, Bình nhận; Kỹ thuật không
+                ql.send("type", "announce", "target", "department", "targetId", "tu-van", "text", "Chiều nay họp ca lúc 17h");
+                ql.await("saved", m -> "announcement".equals(m.get("kind")), 3000);
+                Map<String, Object> forAn = an.await("announcements", m -> Json.stringify(m).contains("họp ca"), 3000);
+                String announcementId = (String) map(list(forAn.get("items")).get(0)).get("id");
+                check(Boolean.FALSE.equals(map(list(forAn.get("items")).get(0)).get("read")), "mới nhận thì chưa đọc");
+                binh.await("announcements", m -> Json.stringify(m).contains("họp ca"), 3000);
+                kyThuat.expectNone("announcements", m -> Json.stringify(m).contains("họp ca"), 300);
+                Map<String, Object> sent = map(list(ql.await("sent_announcements", m -> Json.stringify(m).contains("họp ca"), 3000).get("items")).get(0));
+                check("Phòng Tư vấn".equals(sent.get("targetLabel")) && Json.num(sent, "total", 0) == 2 && list(sent.get("readNames")).isEmpty(), "quản lý phải thấy 0/2 đã đọc: " + sent);
+
+                // An đọc: quản lý thấy 1/2; Kỹ thuật đánh dấu thông báo không phải của mình thì bị từ chối
+                an.send("type", "announcement_read", "id", announcementId);
+                Map<String, Object> afterRead = map(list(ql.await("sent_announcements", m -> Json.stringify(m).contains("\"readNames\":[\"Nguyễn Văn An\"]"), 3000).get("items")).get(0));
+                check(list(afterRead.get("unreadNames")).contains("Trần Thị Bình"), "Bình vẫn chưa đọc: " + afterRead);
+                an.await("announcements", m -> Json.stringify(m).contains("\"read\":true"), 3000);
+                kyThuat.send("type", "announcement_read", "id", announcementId);
+                check(constants.Errors.ANNOUNCEMENT_NOT_FOUND.equals(kyThuat.await("error").get("message")), "không phải người nhận thì không đánh dấu được");
+
+                // Gửi cho một người, gửi sai đích, nội dung trống
+                ql.send("type", "announce", "target", "agent", "targetId", "nv3", "text", "Bạn trực thay ca tối nhé");
+                kyThuat.await("announcements", m -> Json.stringify(m).contains("trực thay"), 3000);
+                an.expectNone("announcements", m -> Json.stringify(m).contains("trực thay"), 300);
+                ql.send("type", "announce", "target", "everyone", "text", "x");
+                check(constants.Errors.ANNOUNCEMENT_TARGET_INVALID.equals(ql.await("error").get("message")), "đích sai phải bị chặn");
+                ql.send("type", "announce", "target", "agent", "targetId", "khong-co", "text", "x");
+                check(constants.Errors.ANNOUNCEMENT_NO_ONE.equals(ql.await("error").get("message")), "không ai nhận phải báo lỗi");
+                ql.send("type", "announce", "target", "all", "text", "  ");
+                check(constants.Errors.ANNOUNCEMENT_INVALID.equals(ql.await("error").get("message")), "nội dung trống phải bị chặn");
+
+                // Nhắc bỏ quên khách: khách nhắn, nhân viên im -> nhắc nhân viên rồi báo quản lý, mỗi mức một lần
+                Client lan = Client.connect("Lan");
+                register(lan, "Lan");
+                lan.send("type", "customer_join", "issue", "giúp tôi với", "department", "tu-van");
+                String sessionId = (String) map(lan.await("joined").get("session")).get("id");
+                Client owner = an;
+                Map<String, Object> started = null;
+                for (Client candidate : new Client[]{an, binh}) {
+                    try {
+                        started = candidate.await("session_start", m -> sessionId.equals(map(m.get("session")).get("id")), 1500);
+                        owner = candidate;
+                        break;
+                    } catch (AssertionError e) {
+                        // người kia nhận
+                    }
+                }
+                check(started != null, "phải có người nhận khách");
+                Map<String, Object> reminder = owner.await("reply_reminder", m -> sessionId.equals(m.get("sessionId")), 4000);
+                check("Lan".equals(reminder.get("customerName")), "nhắc đúng khách: " + reminder);
+                Map<String, Object> overdue = ql.await("reply_overdue", m -> sessionId.equals(m.get("sessionId")), 4000);
+                check(overdue.get("agentName") != null, "quản lý phải biết nhân viên nào: " + overdue);
+                ql.await("active_chats", m -> Json.stringify(m).contains("\"overdue\":true"), 3000);
+                owner.expectNone("reply_reminder", m -> sessionId.equals(m.get("sessionId")), 1500); // không nhắc lặp
+
+                // Nhân viên trả lời: hết đỏ; khách nhắn tiếp thì được nhắc lại từ đầu
+                owner.send("type", "msg", "sessionId", sessionId, "text", "Dạ em đây");
+                ql.await("active_chats", m -> Json.stringify(m).contains("\"overdue\":false"), 3000);
+                lan.send("type", "msg", "sessionId", sessionId, "text", "Tôi hỏi tiếp nhé", "cid", "lan-2");
+                owner.await("reply_reminder", m -> sessionId.equals(m.get("sessionId")), 4000);
+                server.stop();
+
+                // Bật lại server: thông báo và trạng thái đã đọc còn nguyên, số lần bị nhắc được lưu
+                ChatApp again = new ChatApp(0, dir, Paths.get("web-dist"));
+                again.start();
+                port = again.getPort();
+                Client anBack = Client.connect("An sau khi bật lại");
+                loginTokenDesk(anBack, "nv1", "matkhau1");
+                check(Json.stringify(anBack.await("announcements", m -> true, 3000)).contains("\"read\":true"), "trạng thái đã đọc phải còn");
+                String db = fileText(dir.resolve("db.json"));
+                check(db.contains("\"reminders\":2"), "số lần bị nhắc phải được lưu");
+                again.stop();
+            } finally {
+                Config.replyRemindMs = normalRemind;
+                Config.replyEscalateMs = normalEscalate;
+            }
         });
 
         srv14.stop();

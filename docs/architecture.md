@@ -55,6 +55,7 @@ Backend/
 │   ├── ReportRoutes.java         Quản lý tra cứu chat cũ, báo cáo, nhật ký
 │   ├── SettingRoutes.java        Quản lý sửa phòng ban, giờ làm, câu mẫu, chặn khách
 │   ├── ProfileRoutes.java        Sửa profile, đổi mật khẩu, bỏ ảnh đại diện
+│   ├── AnnouncementRoutes.java   Quản lý gửi thông báo, nhân viên bấm đã đọc
 │   └── MediaRoutes.java          POST /upload gửi ảnh/video, POST /avatar đổi ảnh đại diện, GET /files/<mã> xem lại
 │
 ├── middlewares/                  CHẶN TRƯỚC KHI VÀO
@@ -74,6 +75,7 @@ Backend/
 │   ├── ReportController.java     Đọc khoảng ngày, điều kiện tìm
 │   ├── SettingController.java    Đọc các form ở mục Cài đặt
 │   ├── ProfileController.java    Đọc tên, số điện thoại, email, mật khẩu cho trang profile
+│   ├── AnnouncementController.java Đọc người nhận, nội dung thông báo
 │   └── MediaController.java      Nhận file tải lên, trả file về (HTTP)
 │
 ├── services/                     NGHIỆP VỤ, phần quan trọng nhất
@@ -90,6 +92,8 @@ Backend/
 │   ├── MessageService.java       Thả cảm xúc, thu hồi, ghim một tin đã gửi
 │   ├── MediaService.java         Gửi ảnh/video vào cuộc chat, đổi ảnh đại diện, ai được xem file nào
 │   ├── ProfileService.java       Profile của cả 3 vai trò: tên, số điện thoại, email, mật khẩu, ảnh
+│   ├── AnnouncementService.java  Gửi thông báo, ai đã đọc
+│   ├── ReminderService.java      Nhắc nhân viên bỏ quên khách, báo quản lý khi quá lâu
 │   ├── MediaRules.java           Loại file nào, nặng tối đa bao nhiêu, nội dung thật có đúng loại không
 │   ├── SeenService.java          Đã xem tới tin nào
 │   ├── TransferService.java      Chuyển khách sang người khác, phòng khác
@@ -118,6 +122,7 @@ Backend/
 │   ├── NoteModel.java            Lời nhắn           → bảng notes
 │   ├── RatingModel.java          Đánh giá           → bảng ratings
 │   ├── MediaModel.java           Ảnh, video, ảnh đại diện → bảng media + thư mục data/uploads/
+│   ├── AnnouncementModel.java    Thông báo cho nhân viên → bảng announcements
 │   ├── AuditModel.java           Nhật ký thao tác   → bảng audit (chỉ thêm và đọc)
 │   ├── TemplateModel.java        Câu mẫu            → bảng templates
 │   ├── SettingModel.java         Giờ làm việc       → bảng settings
@@ -133,6 +138,7 @@ Backend/
 │   ├── WorkHours.java            Giờ làm việc: ngày nào, từ mấy giờ tới mấy giờ
 │   ├── Note.java                 Lời nhắn: tên, cách liên hệ, nội dung
 │   ├── MediaFile.java            Một ảnh/video: thuộc phiên nào, loại gì, nặng bao nhiêu
+│   ├── Announcement.java         Một thông báo: ai gửi, gửi cho ai, ai đã đọc
 │   ├── User.java                 Người đang kết nối là ai (như req.user)
 │   ├── Role.java                 3 vai trò: khách, nhân viên, quản lý
 │   ├── SessionStatus.java        Đang chờ, đang chat, đã xong
@@ -143,6 +149,7 @@ Backend/
 │   ├── AgentTimeoutJob.java      Nhân viên rớt mạng quá 30 giây: trả khách về hàng
 │   ├── CustomerTimeoutJob.java   Khách chờ mà vắng quá 3 phút: loại khỏi hàng
 │   ├── MonitorJob.java           Đồng hồ riêng cho giám sát mạng, không chờ ổ khóa chung
+│   ├── ReplyReminderJob.java     Khách chờ trả lời quá 3 phút: nhắc nhân viên; quá 10 phút: báo quản lý
 │   └── IdleChatJob.java          Cuộc chat im lặng quá 15 phút: tự đóng
 │
 ├── configs/

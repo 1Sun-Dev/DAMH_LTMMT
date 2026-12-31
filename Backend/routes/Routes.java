@@ -18,6 +18,7 @@ public final class Routes {
         ReportRoutes.register(router);
         SettingRoutes.register(router);
         ProfileRoutes.register(router);
+        AnnouncementRoutes.register(router);
         return router;
     }
 

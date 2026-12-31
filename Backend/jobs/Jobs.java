@@ -25,6 +25,7 @@ public final class Jobs {
                 AgentTimeoutJob.run();
                 CustomerTimeoutJob.run();
                 IdleChatJob.run();
+                ReplyReminderJob.run();
             }
         } catch (RuntimeException e) {
             Log.error("Lỗi việc định kỳ: " + e);

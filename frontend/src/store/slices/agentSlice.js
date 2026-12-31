@@ -20,6 +20,7 @@ export const initialState = {
   agents: [],
   histories: {}, // mã phiên -> các cuộc chat khác của khách đó [{id, createdAt, departmentName, open, messages}]
   notes: [], // lời nhắn chưa xử lý
+  announcements: [], // thông báo quản lý gửi cho mình, mới trước: [{id, fromName, text, ts, read}]
   activeChats: [], // quản lý: mọi cuộc chat đang diễn ra [{sessionId, customer, name, issue, department, agent, agentName, agentOnline}]
   watched: null, // quản lý: cuộc chat đang mở xem, có đủ tin nhắn
   network: null, // quản lý: số liệu mạng mới nhất, chỉ có khi đang mở mục Mạng
@@ -105,6 +106,7 @@ const agentSlice = createSlice({
         session.typing = false;
         if (state.current !== sid) session.unread += 1;
       }
+      if (message.from === 'agent') session.overdue = false; // đã trả lời khách thì hết bị nhắc
       if (message.cid) state.outbox = state.outbox.filter((item) => item.cid !== message.cid);
       if (message.cid) removeUpload(state, message.cid); // tin có file đã tới: bỏ bong bóng "đang gửi"
     },
@@ -141,6 +143,9 @@ const agentSlice = createSlice({
     },
     agentsLoaded(state, { payload }) {
       state.agents = payload;
+    },
+    announcementsLoaded(state, { payload }) {
+      state.announcements = payload;
     },
     notesLoaded(state, { payload }) {
       state.notes = payload;

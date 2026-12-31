@@ -53,7 +53,11 @@ public final class ChatService {
         } else {
             Agent agent = AgentModel.findByUsername(user.id);
             agent.lastActiveAt = System.currentTimeMillis();
+            boolean wasOverdue = ReminderService.isOverdue(session);
             addMessage(session, "agent", agent.name, text, cid, attachment, replyTo);
+            if (wasOverdue) {
+                NotifyService.activeChats(); // đã trả lời: quản lý thôi thấy cuộc này màu đỏ
+            }
         }
     }
 

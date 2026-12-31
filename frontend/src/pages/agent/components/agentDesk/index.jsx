@@ -6,6 +6,7 @@ import ConfirmDialog from '~/components/common/confirmDialog';
 import Notice from '~/components/common/notice';
 import ChatLayout from '~/layouts/chatLayout';
 import AgentChatPane from '~/pages/agent/components/agentChatPane';
+import AnnouncementBar from '~/pages/agent/components/agentDesk/announcementBar';
 import EmptyPane from '~/pages/agent/components/agentDesk/emptyPane';
 import PausedBar from '~/pages/agent/components/agentDesk/pausedBar';
 import AgentList from '~/pages/agent/components/agentList';
@@ -19,7 +20,7 @@ import { cn } from '~/utils/cn';
 
 /** Bàn làm việc kiểu Zalo PC: thanh hẹp, cột danh sách, khung chat. Điện thoại: mở khách nào thì khung chat chiếm cả màn. */
 export default function AgentDesk() {
-  const { sessions, current, queue, agents, notes, departments, me, maxSessions, connected, notice } = useSelector(selectAgent);
+  const { sessions, current, queue, agents, notes, departments, me, maxSessions, connected, notice, announcements } = useSelector(selectAgent);
   const chat = useChat();
   const [tab, setTab] = useState('chats');
   const [ask, setAsk] = useState(null);
@@ -53,6 +54,7 @@ export default function AgentDesk() {
       <aside className={cn('flex min-w-0 flex-1 flex-col overflow-y-auto border-line md:w-column md:flex-none md:border-r', hiddenOnPhone)}>
         {/* Đang mở khách thì khung chat đã có dải báo này */}
         {!session && <Notice connected={connected} text={notice} />}
+        <AnnouncementBar announcements={announcements} onRead={chat.readAnnouncement} />
         {paused && <PausedBar onResume={() => chat.setPaused(false)} />}
         {tab === 'chats' && <SessionList sessions={sessions} current={current} max={myMax} onSelect={chat.select} />}
         {tab === 'chats' && <QueueList items={queue} paused={paused} onPick={chat.pickWaiting} />}

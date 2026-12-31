@@ -106,6 +106,16 @@ final class Input {
         return email;
     }
 
+    /** Gửi thông báo cho ai: all, department hoặc agent. Khác thì báo lỗi. */
+    static String announcementTarget(Request req, String key) {
+        String target = clean(req.text(key));
+        boolean valid = target.equals("all") || target.equals("department") || target.equals("agent");
+        if (!valid) {
+            throw new AppError(Errors.ANNOUNCEMENT_TARGET_INVALID);
+        }
+        return target;
+    }
+
     /** Mã file trên đường dẫn /files/<mã>. Sai mẫu thì null, service sẽ báo không tìm thấy. */
     static String fileId(String raw) {
         if (raw == null || !raw.matches(FILE_ID_PATTERN)) {

@@ -7,6 +7,7 @@ export const getLastMessage = (session) => session.messages.findLast((message) =
 export function getSessionPreview(session) {
   if (session.closed) return 'Đã đóng';
   if (session.typing) return 'Đang gõ…';
+  if (session.overdue) return '⏰ Khách đang chờ bạn trả lời';
   const last = getLastMessage(session);
   if (!last) return session.issue;
   const text = describeMessage(last);

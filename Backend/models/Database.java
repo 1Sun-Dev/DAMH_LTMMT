@@ -92,6 +92,7 @@ public final class Database {
         TemplateModel.load(tables.get("templates"));
         SettingModel.load(tables.get("settings"));
         MediaModel.load(tables.get("media"), dir);
+        AnnouncementModel.load(tables.get("announcements"));
         QueueModel.clear();
     }
 
@@ -135,6 +136,7 @@ public final class Database {
         tables.put("audit", AuditModel.toJson());
         tables.put("templates", TemplateModel.toJson());
         tables.put("settings", SettingModel.toJson());
+        tables.put("announcements", AnnouncementModel.toJson());
         return tables;
     }
 
