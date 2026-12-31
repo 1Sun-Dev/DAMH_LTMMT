@@ -120,6 +120,16 @@ public final class NotifyService {
     /** Khách, nhân viên phụ trách, và quản lý nào đang mở xem cuộc chat này. */
     private static void toEveryone(Session session, String type, Object... fields) {
         emit(session.customerConn, type, fields);
+        toStaff(session, type, fields);
+    }
+
+    /** Tin nội bộ: chỉ nhân viên phụ trách và quản lý đang xem, KHÔNG gửi cho khách. */
+    public static void internalMessage(Session session, Map<String, Object> message) {
+        toStaff(session, "message", "sessionId", session.id, "message", message);
+    }
+
+    /** Nhân viên phụ trách và quản lý nào đang mở xem cuộc chat này. */
+    private static void toStaff(Session session, String type, Object... fields) {
         emit(agentConn(session), type, fields);
         for (Agent agent : AgentModel.findAll()) {
             if (session.id.equals(agent.watchingId)) {

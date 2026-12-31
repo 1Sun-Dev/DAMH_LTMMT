@@ -55,3 +55,15 @@ test('dòng xem trước của tin chỉ có ảnh/video thì ghi Ảnh/Video th
   const video = { issue: 'x', messages: [{ from: 'agent', text: '', attachment: { kind: 'video' } }] };
   assert.equal(getSessionPreview(video), 'Bạn: 🎬 Video');
 });
+
+test('khung quản lý đang xem: dòng phụ theo tình trạng cuộc chat', async () => {
+  const { getWatchSubtitle } = await import('~/pages/agent/helpers');
+  assert.equal(getWatchSubtitle(null, false), 'Không còn nhân viên phụ trách');
+  assert.equal(getWatchSubtitle({ agentName: 'An' }, false), 'Đang chat với An');
+  assert.equal(getWatchSubtitle({ agentName: 'Đỗ Mai Lan' }, true), 'Bạn đang phụ trách cuộc chat này');
+});
+
+test('tin cuối là tin nội bộ của quản lý thì dòng xem trước ghi rõ', () => {
+  const session = { issue: 'x', messages: [{ from: 'manager', internal: true, text: 'Giảm 10% cho khách' }] };
+  assert.equal(getSessionPreview(session), 'Quản lý nhắn riêng: Giảm 10% cho khách');
+});

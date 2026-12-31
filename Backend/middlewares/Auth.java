@@ -21,12 +21,13 @@ public final class Auth {
         }
     }
 
-    /** Hai bên của cuộc chat: khách và nhân viên. Quản lý chỉ xem, không nhắn thay. */
+    /**
+     * Người trong cuộc chat: khách, nhân viên, và quản lý ĐÃ TIẾP QUẢN cuộc đó.
+     * Ở đây chỉ cần đã đăng nhập; service (SessionService.findForUser) kiểm tra tiếp cuộc chat có phải của người này không,
+     * nên quản lý chưa tiếp quản thì vẫn chỉ xem, không nhắn thay nhân viên được.
+     */
     public static void chatMember(Request req) {
         signedIn(req);
-        if (req.user.role == Role.MANAGER) {
-            throw new AppError(Errors.NO_PERMISSION);
-        }
     }
 
     /** Ai đã đăng nhập cũng được (profile của chính mình). */

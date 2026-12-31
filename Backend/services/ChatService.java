@@ -65,6 +65,33 @@ public final class ChatService {
         }
     }
 
+    /**
+     * Quản lý nhắn riêng cho nhân viên trong một cuộc chat. Chỉ nhân viên phụ trách và quản lý nhận được,
+     * khách không nhận và cũng không thấy khi tải lại. Không tính là "có tin mới" để cuộc chat khỏi bị coi là còn sôi nổi.
+     */
+    public static void addInternalMessage(Agent manager, Session session, String text, String cid) {
+        if (session.cids.contains(cid)) {
+            return;
+        }
+        session.lastMessageId = session.lastMessageId + 1;
+
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("id", session.lastMessageId);
+        message.put("from", "manager");
+        message.put("name", manager.name);
+        message.put("text", text);
+        message.put("ts", System.currentTimeMillis());
+        message.put("cid", cid);
+        message.put("internal", true);
+
+        session.internalMessages.add(message);
+        if (cid != null) {
+            session.cids.add(cid);
+        }
+        SessionModel.save();
+        NotifyService.internalMessage(session, message);
+    }
+
     public static void addSystemMessage(Session session, String text) {
         addMessage(session, "system", "Hệ thống", text, null, null, 0);
     }

@@ -60,6 +60,19 @@ public final class ManagerController {
         ManagerService.unwatchChat(req.user);
     }
 
+    /** Tin nội bộ cho nhân viên: cùng giới hạn độ dài với tin thường. */
+    public static void whisper(Request req, Response res) {
+        String sessionId = Input.id(req, "sessionId");
+        String text = Input.message(req, "text");
+        String cid = Input.id(req, "cid");
+        ManagerService.whisper(req.user, sessionId, text, cid);
+    }
+
+    public static void takeOver(Request req, Response res) {
+        String sessionId = Input.id(req, "sessionId");
+        ManagerService.takeOver(req.user, sessionId);
+    }
+
     public static void assignChat(Request req, Response res) {
         String sessionId = Input.id(req, "sessionId");
         String toUsername = Input.username(req, "to");

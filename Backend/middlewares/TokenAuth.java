@@ -34,13 +34,12 @@ public final class TokenAuth {
         return user;
     }
 
-    /** Hai bên của cuộc chat. Quản lý chỉ xem, không gửi thay (giống Auth.chatMember của WebSocket). */
+    /**
+     * Người trong cuộc chat (giống Auth.chatMember của WebSocket): quản lý chỉ gửi được vào cuộc mình đã tiếp quản,
+     * việc đó do service kiểm tra theo phiên.
+     */
     public static User chatMember(HttpExchange exchange) {
-        User user = signedIn(exchange);
-        if (user.role == Role.MANAGER) {
-            throw new AppError(Errors.NO_PERMISSION, HttpStatus.FORBIDDEN);
-        }
-        return user;
+        return signedIn(exchange);
     }
 
     private static String readToken(HttpExchange exchange) {

@@ -15,6 +15,7 @@ import models.QueueModel;
 import models.SessionModel;
 import utils.Json;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,7 +99,7 @@ public final class ViewService {
     public static Map<String, Object> recordWithMessages(Session session) {
         Map<String, Object> row = record(session);
         row.put("pinnedId", session.pinnedId);
-        row.put("messages", session.messages);
+        row.put("messages", messagesForStaff(session));
         return row;
     }
 
@@ -180,7 +181,7 @@ public final class ViewService {
             row.put("createdAt", session.createdAt);
             row.put("departmentName", departmentName(session.department));
             row.put("open", session.status != SessionStatus.ENDED);
-            row.put("messages", session.messages);
+            row.put("messages", messagesForStaff(session));
             rows.add(row);
         }
         return rows;
@@ -199,8 +200,20 @@ public final class ViewService {
         view.put("seenByAgent", session.seenByAgent);
         view.put("seenByCustomer", session.seenByCustomer);
         view.put("pinnedId", session.pinnedId);
-        view.put("messages", session.messages);
+        view.put("agent", session.agent); // quản lý đã tiếp quản thì biết cuộc này là của mình
+        view.put("messages", messagesForStaff(session));
         return view;
+    }
+
+    /**
+     * Tin cho nhân viên và quản lý: tin thường cộng tin nội bộ, xếp theo mã tin (cũng là thứ tự thời gian).
+     * Chỉ dùng ở các view của nhân viên, quản lý; view của khách dùng thẳng session.messages.
+     */
+    static List<Map<String, Object>> messagesForStaff(Session session) {
+        List<Map<String, Object>> all = new ArrayList<>(session.messages);
+        all.addAll(session.internalMessages);
+        all.sort(Comparator.comparingLong(message -> Json.num(message, "id", 0)));
+        return all;
     }
 
     /**

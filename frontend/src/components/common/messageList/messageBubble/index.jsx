@@ -20,7 +20,7 @@ function ReactionMark({ reactions }) {
  * attachment = ảnh/video kèm theo (tin chỉ có file thì text rỗng). viewer = ai đang xem, để tải file đúng token.
  * quote = đoạn trích khi trả lời, children = các nút thao tác; do MessageList truyền vào. focused = đang được nhảy tới.
  */
-export default function MessageBubble({ id, text, time, name, own, first, pending, attachment, viewer, recalled, reactions, quote, focused, children }) {
+export default function MessageBubble({ id, text, time, name, own, first, pending, attachment, viewer, recalled, internal, reactions, quote, focused, children }) {
   const hasReaction = Object.keys(reactions ?? {}).length > 0;
   return (
     <div id={id} className={cn('group relative flex max-w-bubble', own ? 'self-end' : 'self-start', first && 'mt-3', hasReaction && 'mb-4')}>
@@ -31,11 +31,13 @@ export default function MessageBubble({ id, text, time, name, own, first, pendin
           first && (own ? 'rounded-tr-sm' : 'rounded-tl-sm'),
           pending && 'border border-dashed border-primary-deep bg-surface',
           recalled && 'border border-line bg-canvas',
+          internal && 'border border-warning bg-warning-soft',
           attachment && 'gap-1 px-2 pt-2',
           focused && 'outline outline-2 outline-offset-2 outline-primary-deep',
         )}
       >
         {!own && first && <span className="text-label font-semibold text-primary-deep">{name}</span>}
+        {internal && <span className="text-tiny font-semibold text-warning">Nội bộ · khách không thấy</span>}
         {quote}
         {attachment && <Attachment viewer={viewer} attachment={attachment} />}
         {recalled && <span className="italic text-fg-muted">{RECALLED}</span>}

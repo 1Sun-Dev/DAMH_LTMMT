@@ -111,3 +111,10 @@ test('tin đổi (cảm xúc, thu hồi) thay đúng tin cũ, cả ở cuộc qu
   const watching = run(actions.chatWatched(session('a', [message(1)])), changed, actions.sessionChanged({ sid: 'a', changes: { pinnedId: 1 } }));
   assert.deepEqual([watching.watched.messages[0].recalled, watching.watched.pinnedId], [true, 1]);
 });
+
+test('quản lý đang xem: tin nội bộ và trạng thái đang gõ vào đúng cuộc đang xem', () => {
+  let state = run(actions.chatWatched({ id: 'w', customerName: 'Lan', messages: [], agent: 'nv1' }));
+  state = reducer(state, actions.messageReceived({ sid: 'w', message: { id: 3, from: 'manager', internal: true, text: 'nhắc' } }));
+  state = reducer(state, actions.sessionChanged({ sid: 'w', changes: { typing: true, agent: 'ql1' } }));
+  assert.deepEqual([state.watched.messages[0].internal, state.watched.typing, state.watched.agent], [true, true, 'ql1']);
+});

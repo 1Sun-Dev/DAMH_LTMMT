@@ -37,6 +37,11 @@ public final class Session {
     /** Nhân viên hiện tại nhận khách sau tin số mấy. Tin trước đó là của người khác nên không được thu hồi. */
     public long agentSince;
     public final List<Map<String, Object>> messages = new ArrayList<>();
+    /**
+     * Tin nội bộ quản lý nhắn riêng cho nhân viên. Để riêng một danh sách, không trộn vào messages,
+     * nên mọi chỗ gửi messages cho khách tự nhiên không bao giờ có tin này. Mã tin dùng chung bộ đếm với messages.
+     */
+    public final List<Map<String, Object>> internalMessages = new ArrayList<>();
 
     // Chỉ nằm trong RAM
     public long lastMessageId;

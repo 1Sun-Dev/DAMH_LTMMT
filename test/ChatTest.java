@@ -354,6 +354,13 @@ public final class ChatTest {
 
     static byte[] fakeMp4(int size) { return fakeFile(size, 0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'); }
 
+    /** Đăng nhập nhân viên, trả về nguyên tin login_ok (bàn làm việc). */
+    static Object loginTokenDesk(Client c, String username, String password) {
+        c.send("type", "login", "username", username, "password", password);
+        resumeSignedIn(c);
+        return c.await("login_ok", m -> true, 5000);
+    }
+
     static String loginToken(Client c, String username, String password) {
         c.send("type", "login", "username", username, "password", password);
         String token = resumeSignedIn(c);
@@ -1655,10 +1662,11 @@ public final class ChatTest {
             for (String type : new String[]{"login", "register", "resume"}) allowed.put(type, "0");
             allowed.put("departments", "0KNQ");
             for (String type : new String[]{"history", "customer_join", "rate", "leave", "leave_note"}) allowed.put(type, "K");
-            for (String type : new String[]{"msg", "typing", "seen", "react", "recall", "pin", "end_session"}) allowed.put(type, "KN");
+            // Quản lý qua được middleware vì có thể đã tiếp quản cuộc chat; chưa tiếp quản thì service chặn (test 45)
+            for (String type : new String[]{"msg", "typing", "seen", "react", "recall", "pin", "end_session"}) allowed.put(type, "KNQ");
             for (String type : new String[]{"queue_pick", "transfer", "set_paused"}) allowed.put(type, "N");
             for (String type : new String[]{"note_done", "logout", "customer_history"}) allowed.put(type, "NQ");
-            for (String type : new String[]{"agent_create", "agent_update", "agent_reset_password", "agent_set_disabled", "agent_set_max", "chat_watch", "chat_unwatch", "chat_assign", "monitor_start", "monitor_stop"}) allowed.put(type, "Q");
+            for (String type : new String[]{"agent_create", "agent_update", "agent_reset_password", "agent_set_disabled", "agent_set_max", "chat_watch", "chat_unwatch", "chat_assign", "chat_whisper", "chat_take_over", "monitor_start", "monitor_stop"}) allowed.put(type, "Q");
             for (String type : new String[]{"chat_search", "chat_record", "report", "audit"}) allowed.put(type, "Q");
             for (String type : new String[]{"department_create", "department_rename", "department_hide", "hours_save", "template_save", "template_remove", "customer_block", "customer_unblock", "blocked_customers"}) allowed.put(type, "Q");
             for (String type : new String[]{"profile_update", "password_change", "avatar_remove"}) allowed.put(type, "KNQ");
@@ -2491,6 +2499,90 @@ public final class ChatTest {
             boss.send("type", "customer_unblock", "username", username);
             check(list(boss.await("blocked_customers").get("items")).isEmpty(), "bỏ chặn thì hết trong danh sách");
             customerLogin(Client.connect("được bỏ chặn"), username, CUSTOMER_PASSWORD);
+            again.stop();
+        });
+
+        test("45. Quản lý can thiệp: nhắn riêng cho nhân viên khách không thấy; tiếp quản thì quản lý nhắn thay nhân viên", () -> {
+            Path dir = Files.createTempDirectory("chattest-can-thiep");
+            ChatApp server = new ChatApp(0, dir, Paths.get("web-dist"));
+            server.start();
+            port = server.getPort();
+
+            Client an = Client.connect("An");
+            loginToken(an, "nv1", "matkhau1");
+            Client ql = Client.connect("Quản lý");
+            String qlToken = loginToken(ql, "ql1", "matkhauql1");
+            Client lan = Client.connect("Lan");
+            String lanToken = register(lan, "Lan");
+            lan.send("type", "customer_join", "issue", "muốn gặp cấp trên", "department", "tu-van");
+            String sessionId = (String) map(lan.await("joined").get("session")).get("id");
+            an.await("session_start");
+
+            // Chưa tiếp quản: quản lý không nhắn thay được, kể cả gửi ảnh
+            ql.send("type", "msg", "sessionId", sessionId, "text", "chen ngang");
+            check(constants.Errors.NOT_YOUR_SESSION.equals(ql.await("error").get("message")), "chưa tiếp quản thì không nhắn được");
+            check(upload(qlToken, sessionId, "image/png", fakePng(500), null).statusCode() == 403, "chưa tiếp quản thì không gửi ảnh được");
+
+            // Nhắn riêng: nhân viên và quản lý đang xem nhận được, khách thì không
+            ql.send("type", "chat_watch", "sessionId", sessionId);
+            ql.await("chat_view");
+            String secret = "Em xin lỗi khách trước rồi giảm 10% nhé";
+            ql.send("type", "chat_whisper", "sessionId", sessionId, "text", secret, "cid", "noi-bo-1");
+            Map<String, Object> whisper = msgOf(an.await("message", m -> secret.equals(msgOf(m).get("text")), 3000));
+            check(Boolean.TRUE.equals(whisper.get("internal")) && "manager".equals(whisper.get("from")) && "Đỗ Mai Lan".equals(whisper.get("name")), "tin nội bộ sai: " + whisper);
+            ql.await("message", m -> secret.equals(msgOf(m).get("text")), 3000);
+            lan.expectNone("message", m -> secret.equals(msgOf(m).get("text")), 500);
+            ql.send("type", "chat_whisper", "sessionId", sessionId, "text", secret, "cid", "noi-bo-1");
+            an.expectNone("message", m -> secret.equals(msgOf(m).get("text")), 300); // gửi lại cùng mã thì bỏ qua
+            ql.send("type", "chat_whisper", "sessionId", sessionId, "text", "");
+            check(constants.Errors.MESSAGE_EMPTY.equals(ql.await("error").get("message")), "tin nội bộ trống phải bị chặn");
+
+            // Khách tải lại trang cũng không thấy; nhân viên tải lại thì vẫn thấy
+            Client lanAgain = Client.connect("Lan tải lại");
+            lanAgain.send("type", "resume", "token", lanToken);
+            check(!Json.stringify(lanAgain.await("state")).contains(secret), "khách tải lại không được thấy tin nội bộ");
+            Client anAgain = Client.connect("An tải lại");
+            Map<String, Object> desk = map(loginTokenDesk(anAgain, "nv1", "matkhau1"));
+            check(Json.stringify(desk).contains(secret), "nhân viên tải lại vẫn thấy tin nội bộ");
+            an = anAgain;
+
+            // Tiếp quản: nhân viên cũ mất cuộc chat, khách thấy quản lý nhận, quản lý nhắn được
+            ql.send("type", "chat_take_over", "sessionId", sessionId);
+            check(String.valueOf(an.await("session_removed", m -> sessionId.equals(m.get("sessionId")), 3000).get("reason")).contains("tiếp quản"), "nhân viên phải được báo đã bị tiếp quản");
+            lanAgain.await("status", m -> "Đỗ Mai Lan".equals(m.get("agentName")), 3000);
+            lanAgain.await("message", m -> String.valueOf(msgOf(m).get("text")).contains("Quản lý Đỗ Mai Lan đã tiếp nhận"), 3000);
+            Map<String, Object> view = map(ql.await("chat_view", m -> "ql1".equals(map(m.get("session")).get("agent")), 3000).get("session"));
+            check(Json.stringify(view).contains(secret), "quản lý vẫn thấy tin nội bộ sau khi tiếp quản");
+            ql.send("type", "chat_take_over", "sessionId", sessionId);
+            check(constants.Errors.ALREADY_TAKEN_OVER.equals(ql.await("error").get("message")), "tiếp quản lần hai phải báo đã là của mình");
+
+            ql.send("type", "msg", "sessionId", sessionId, "text", "Chào anh chị, tôi là quản lý", "cid", "ql-1");
+            Map<String, Object> fromManager = msgOf(lanAgain.await("message", m -> "Chào anh chị, tôi là quản lý".equals(msgOf(m).get("text")), 3000));
+            check("agent".equals(fromManager.get("from")) && "Đỗ Mai Lan".equals(fromManager.get("name")), "khách thấy tin của quản lý như của người phụ trách: " + fromManager);
+            check(upload(qlToken, sessionId, "image/png", fakePng(500), "ql-anh").statusCode() == 200, "đã tiếp quản thì gửi ảnh được");
+            an.send("type", "msg", "sessionId", sessionId, "text", "nhân viên cũ nhắn tiếp");
+            check(constants.Errors.NOT_YOUR_SESSION.equals(an.await("error").get("message")), "nhân viên cũ không còn nhắn được");
+
+            lanAgain.send("type", "chat_whisper", "sessionId", sessionId, "text", "x");
+            check(constants.Errors.NO_PERMISSION.equals(lanAgain.await("error").get("message")), "khách không gọi được lệnh nội bộ");
+
+            // Quản lý kết thúc; bật lại server: tin nội bộ còn cho nhân viên/quản lý, vẫn giấu khách
+            ql.send("type", "end_session", "sessionId", sessionId);
+            lanAgain.await("status", m -> "ended".equals(m.get("status")), 3000);
+            server.stop();
+            ChatApp again = new ChatApp(0, dir, Paths.get("web-dist"));
+            again.start();
+            port = again.getPort();
+            Client lanBack = Client.connect("Lan sau khi bật lại");
+            lanBack.send("type", "resume", "token", lanToken);
+            lanBack.await("customer_ok");
+            lanBack.send("type", "history", "department", "tu-van");
+            String history = Json.stringify(lanBack.await("history"));
+            check(history.contains("tôi là quản lý") && !history.contains(secret), "lịch sử của khách có tin quản lý nhưng không có tin nội bộ");
+            Client qlBack = Client.connect("Quản lý sau khi bật lại");
+            loginToken(qlBack, "ql1", "matkhauql1");
+            qlBack.send("type", "chat_record", "sessionId", sessionId);
+            check(Json.stringify(qlBack.await("chat_record", m -> true, 3000)).contains(secret), "quản lý tra cứu lại vẫn thấy tin nội bộ");
             again.stop();
         });
 

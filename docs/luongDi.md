@@ -65,6 +65,8 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Quản lý mở xem cuộc chat | `chat_watch` | `ManagerController.watchChat` | `ManagerService.watchChat` → `NotifyService.chatView` |
 | Quản lý thôi xem | `chat_unwatch` | `ManagerController.unwatchChat` | `ManagerService.unwatchChat` |
 | Quản lý giao khách | `chat_assign` | `ManagerController.assignChat` | `ManagerService.assignChat` → `TransferService.toAgentByManager` |
+| Quản lý nhắn riêng cho nhân viên | `chat_whisper` | `ManagerController.whisper` | `ManagerService.whisper` → `ChatService.addInternalMessage` → `NotifyService.internalMessage` (không gửi cho khách) |
+| Quản lý tiếp quản cuộc chat | `chat_take_over` | `ManagerController.takeOver` | `ManagerService.takeOver` → `TransferService.toManager`; sau đó quản lý nhắn qua `msg` như nhân viên |
 | Tra cứu chat đã kết thúc | `chat_search`, `chat_record` | `ReportController.search` / `openRecord` | `RecordService.search` / `open` |
 | Báo cáo | `report` | `ReportController.report` | `ReportService.create`: đi một vòng qua mọi phiên, cộng dồn vào dòng của ngày, phòng, nhân viên |
 | Nhật ký thao tác | `audit` | `ReportController.audit` | `AuditService.findLatest`. Ghi vào thì mỗi service tự gọi `AuditService.write` khi việc đã xong |

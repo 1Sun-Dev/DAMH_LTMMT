@@ -240,6 +240,8 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `chat_watch` | Quản lý | `sessionId` | Mở xem một cuộc chat đang diễn ra; từ lúc đó nhận cả tin mới |
 | `chat_unwatch` | Quản lý | — | Thôi xem |
 | `chat_assign` | Quản lý | `sessionId`, `to` (username) | Giao khách của bất kỳ nhân viên nào cho người khác. Người nhận phải online, không tạm nghỉ và chưa đủ khách |
+| `chat_whisper` | Quản lý | `sessionId`, `text` (≤2000), `cid` | Nhắn riêng cho nhân viên đang phụ trách. Khách không nhận, tải lại trang cũng không thấy |
+| `chat_take_over` | Quản lý | `sessionId` | Tiếp quản: nhân viên cũ rời cuộc, quản lý thành người phụ trách và nhắn, gửi ảnh, kết thúc như nhân viên |
 | `chat_search` | Quản lý | `from`, `to` (yyyy-MM-dd), `text`, `department`, `agent` (ba trường sau để trống được) | Tìm cuộc chat đã kết thúc, gõ không dấu cũng ra |
 | `chat_record` | Quản lý | `sessionId` | Đọc lại một cuộc đã kết thúc |
 | `report` | Quản lý | `from`, `to` (tối đa 92 ngày) | Xem báo cáo |
@@ -281,7 +283,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `session_start` | Nhân viên | `session` {id, customerName, issue, customerOnline, seenByCustomer, seenByAgent, messages[]} | Được phân/chuyển một khách mới |
 | `session_removed` | Nhân viên | `sessionId`, `reason` | Phiên đã được chuyển đi |
 | `session_ended` | Nhân viên | `sessionId`, `by` | Phiên kết thúc |
-| `message` | Hai phía của phiên, quản lý đang xem | `sessionId`, `message` {id, from, name, text, ts, cid, `attachment`?} | Tin mới. `from` = customer/agent/system. Tin có ảnh/video thì `text` rỗng và có `attachment` {id, kind: image/video, mime, size} |
+| `message` | Hai phía của phiên, quản lý đang xem | `sessionId`, `message` {id, from, name, text, ts, cid, `attachment`?, `internal`?} | Tin mới. `from` = customer/agent/system/manager. Tin có ảnh/video thì `text` rỗng và có `attachment` {id, kind: image/video, mime, size}. Tin nội bộ (`internal: true`, `from: manager`) chỉ gửi cho nhân viên phụ trách và quản lý |
 | `typing` | Phía bên kia | `sessionId`, `typing` | Đang gõ |
 | `presence` | Phía bên kia | `sessionId`, `online` | Bên kia online/offline |
 | `queue` | Nhân viên, quản lý | `items[]` {sessionId, name, issue, department, since, online}; quản lý thêm `customer` (tên đăng nhập) | Hàng đợi của phòng mình; quản lý thì mọi phòng |
@@ -431,7 +433,9 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 |---|---|---|---|
 | Chọn phòng, vào hàng đợi, để lại lời nhắn, chấm sao | Có | Không | Không |
 | Xem lại chat cũ | Của chính mình | Mọi phòng, của khách mình đang phụ trách; hết phụ trách là hết xem | Của khách trong cuộc đang mở xem |
-| Nhắn tin, đã xem, kết thúc | Cuộc của mình | Khách mình đang phụ trách | Không, chỉ xem |
+| Nhắn tin, đã xem, kết thúc, thả cảm xúc, gửi ảnh | Cuộc của mình | Khách mình đang phụ trách | Chỉ cuộc mình đã tiếp quản |
+| Nhắn riêng cho nhân viên (tin nội bộ) | Không, cũng không thấy | Thấy, ở cuộc mình phụ trách | Có, ở cuộc đang diễn ra |
+| Tiếp quản cuộc chat | Không | Không | Có |
 | Thả cảm xúc, trả lời, ghim | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
 | Thu hồi tin | Tin của mình | Tin của mình, từ lúc nhận khách | Không |
 | Gửi ảnh, video | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
@@ -454,6 +458,8 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 Chặn hai lớp: `middlewares/Auth` hỏi "vai trò này được dùng lệnh này không", service hỏi tiếp "cuộc chat này có phải của bạn không".
 Test 29 thử mọi lệnh với mọi vai trò; thêm lệnh mới mà quên khai báo quyền trong test là test trượt.
 Nhân viên vừa được đặt lại mật khẩu chỉ gọi được `password_change` và `logout` (`Auth.beforePasswordChange`, `Auth.staffLeaving`).
+Quản lý qua được `Auth.chatMember` (vì có thể đã tiếp quản), nhưng `SessionService.findForUser` chỉ cho đúng cuộc có `agent` là mình: chưa tiếp quản thì vẫn chỉ xem (test 45).
+Tin nội bộ nằm ở danh sách riêng `internalMessages`, không trộn vào `messages`; view của khách chỉ đọc `messages` nên không thể lộ (test 45 thử cả lúc tải lại trang, lịch sử, bật lại server).
 Hai đường HTTP `/upload`, `/files/` khai báo quyền trong `routes/MediaRoutes` (qua `middlewares/TokenAuth`), test 32 thử với cả 3 vai trò và người lạ.
 
 Chi tiết từng lỗi đã sửa nằm trong `docs/security/`, mỗi lỗi một file.

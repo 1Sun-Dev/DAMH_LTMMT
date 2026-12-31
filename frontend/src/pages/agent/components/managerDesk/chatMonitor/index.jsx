@@ -9,7 +9,8 @@ import { cn } from '~/utils/cn';
 
 /** Mục "Cuộc chat" của quản lý: danh sách bên trái, nội dung bên phải. Điện thoại thì mở cuộc nào chiếm cả màn. */
 export default function ChatMonitor() {
-  const { activeChats, watched, agents, departments, connected, notice } = useSelector(selectAgent);
+  const { activeChats, watched, agents, departments, connected, notice, me, outbox, uploads, drafts } = useSelector(selectAgent);
+  const desk = { me, agents, departments, outbox, uploads, drafts, connected, notice };
   const chat = useChat();
 
   return (
@@ -23,10 +24,7 @@ export default function ChatMonitor() {
           key={watched.id}
           session={watched}
           chat={activeChats.find((item) => item.sessionId === watched.id)}
-          agents={agents}
-          departments={departments}
-          connected={connected}
-          notice={notice}
+          desk={desk}
           onAssign={chat.assignChat}
           onClose={chat.stopWatching}
         />

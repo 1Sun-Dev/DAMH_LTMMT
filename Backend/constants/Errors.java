@@ -13,6 +13,7 @@ public final class Errors {
     public static final String NO_PERMISSION = "Không có quyền thực hiện lệnh này";
     public static final String NOT_YOUR_SESSION = "Không có quyền với phiên này";
     public static final String CHAT_NOT_ACTIVE = "Cuộc chat này không còn diễn ra";
+    public static final String ALREADY_TAKEN_OVER = "Bạn đang phụ trách cuộc chat này rồi";
     public static final String NOT_YOUR_NOTE = "Không có quyền với lời nhắn này";
 
     public static final String LOGIN_WRONG = "Sai tên đăng nhập hoặc mật khẩu";

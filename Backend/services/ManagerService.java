@@ -143,6 +143,28 @@ public final class ManagerService {
         AuditService.write(user, "Giao khách " + session.customerName + " từ " + fromName + " sang " + toName);
     }
 
+    /** Nhắn riêng cho nhân viên đang phụ trách. Khách không thấy (xem ChatService.addInternalMessage). */
+    public static void whisper(User user, String sessionId, String text, String cid) {
+        Session session = SessionService.findActive(sessionId);
+        Agent manager = AgentModel.findByUsername(user.id);
+        ChatService.addInternalMessage(manager, session, text, cid);
+    }
+
+    /** Nhận khách về mình. Từ đó quản lý nhắn, gửi ảnh, kết thúc như một nhân viên, chỉ với cuộc này. */
+    public static void takeOver(User user, String sessionId) {
+        Session session = SessionService.findActive(sessionId);
+        if (user.id.equals(session.agent)) {
+            throw new AppError(Errors.ALREADY_TAKEN_OVER);
+        }
+        Agent manager = AgentModel.findByUsername(user.id);
+        String fromName = AgentModel.findByUsername(session.agent).name;
+        TransferService.toManager(session, manager);
+        AuditService.write(user, "Tiếp quản cuộc chat của khách " + session.customerName + " từ " + fromName);
+        // Gửi lại cuộc chat đang xem để màn quản lý biết cuộc này giờ là của mình và hiện ô nhập tin
+        NotifyService.chatView(manager, session);
+        NotifyService.activeChats();
+    }
+
     private static void kickOut(Agent agent, String reason) {
         WebSocketConnection conn = agent.conn;
         ConnectionService.signOut(agent, "Nhân viên đã rời ca, bạn được ưu tiên đưa lên đầu hàng đợi.");

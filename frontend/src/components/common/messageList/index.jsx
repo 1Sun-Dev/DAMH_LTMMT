@@ -34,11 +34,12 @@ function Messages({ session, mine, receipt, actions, focused, onJump }) {
         attachment={message.attachment}
         viewer={mine}
         recalled={message.recalled}
+        internal={message.internal}
         reactions={message.reactions}
         focused={focused === key}
         quote={original && <ReplyQuote message={original} onJump={() => onJump(messageKey(sessionId, original.id))} />}
       >
-        {actions && !message.recalled && (
+        {actions && !message.recalled && !message.internal && (
           <MessageActions
             own={own}
             pinned={pinned}

@@ -120,6 +120,7 @@ public final class SessionModel {
         row.put("pinnedId", session.pinnedId);
         row.put("agentSince", session.agentSince);
         row.put("messages", session.messages);
+        row.put("internal", session.internalMessages);
         return row;
     }
 
@@ -149,12 +150,32 @@ public final class SessionModel {
         for (Map<String, Object> message : Json.rows(row.get("messages"))) {
             addMessage(session, message);
         }
+        readInternal(session, row.get("internal"));
         return session;
+    }
+
+    /** File cũ chưa có tin nội bộ thì trường internal là null. */
+    private static void readInternal(Session session, Object rows) {
+        if (rows == null) {
+            return;
+        }
+        for (Map<String, Object> message : Json.rows(rows)) {
+            session.internalMessages.add(message);
+            rememberId(session, message);
+        }
     }
 
     private static void addMessage(Session session, Map<String, Object> message) {
         session.messages.add(message);
-        session.lastMessageId = Json.num(message, "id", 0);
+        rememberId(session, message);
+    }
+
+    /** Hai danh sách dùng chung bộ đếm mã tin, nên lấy mã lớn nhất của cả hai. */
+    private static void rememberId(Session session, Map<String, Object> message) {
+        long id = Json.num(message, "id", 0);
+        if (id > session.lastMessageId) {
+            session.lastMessageId = id;
+        }
 
         String cid = Json.str(message, "cid");
         if (cid != null) {

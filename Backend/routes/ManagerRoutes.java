@@ -18,6 +18,8 @@ final class ManagerRoutes {
         router.on("chat_watch", Auth::manager, ManagerController::watchChat);
         router.on("chat_unwatch", Auth::manager, ManagerController::unwatchChat);
         router.on("chat_assign", Auth::manager, ManagerController::assignChat);
+        router.on("chat_whisper", Auth::manager, ManagerController::whisper);
+        router.on("chat_take_over", Auth::manager, ManagerController::takeOver);
         router.on("monitor_start", Auth::manager, MonitorController::start);
         router.on("monitor_stop", Auth::manager, MonitorController::stop);
     }

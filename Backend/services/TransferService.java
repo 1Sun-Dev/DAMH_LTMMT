@@ -24,6 +24,27 @@ public final class TransferService {
         move(session, toUsername, "Quản lý đã giao cho ");
     }
 
+    /**
+     * Quản lý tiếp quản: nhận khách về mình, nhân viên cũ rời cuộc. Không đổi phòng ban của phiên
+     * (quản lý không thuộc phòng nào) và không gọi khách mới cho quản lý, vì máy không tự giao khách cho quản lý.
+     */
+    public static void toManager(Session session, Agent manager) {
+        Agent from = AgentModel.findByUsername(session.agent);
+        from.sessionIds.remove(session.id);
+        manager.sessionIds.add(session.id);
+        session.agent = manager.username;
+        session.agentSince = session.lastMessageId;
+        SessionModel.save();
+
+        NotifyService.sessionRemoved(from, session, "Quản lý " + manager.name + " đã tiếp quản cuộc chat");
+        NotifyService.sessionStart(session, "Bạn đã tiếp quản từ " + from.name);
+        ChatService.addSystemMessage(session, "Quản lý " + manager.name + " đã tiếp nhận cuộc chat của bạn");
+        NotifyService.status(session);
+
+        // Nhân viên cũ vừa trống một chỗ
+        QueueService.assignWaiting();
+    }
+
     private static void move(Session session, String toUsername, String textForSender) {
         Agent from = AgentModel.findByUsername(session.agent);
         Agent to = AgentModel.findByUsername(toUsername);

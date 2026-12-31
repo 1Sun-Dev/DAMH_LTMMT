@@ -52,7 +52,9 @@ export function createAgentChat(store) {
     if (isOpenSession(current)) socket.send({ type: 'typing', sessionId: current, typing: on });
   });
   const getOpenSession = () => {
-    const { sessions, current } = getState();
+    const { sessions, current, watched, me } = getState();
+    // Quản lý đã tiếp quản cuộc đang xem: đọc tin ở đó cũng phải báo "Đã xem" cho khách
+    if (watched && !watched.closed && watched.agent === me?.username) return watched;
     return sessions.find((session) => session.id === current && !session.closed);
   };
   const seen = makeSeenReporter(getOpenSession, 'agent', (sessionId, upTo) => socket.send({ type: 'seen', sessionId, upTo }));
@@ -234,6 +236,10 @@ export function createAgentChat(store) {
       socket.send({ type: 'monitor_stop' });
     },
     assignChat: (sid, to) => command({ type: 'chat_assign', sessionId: sid, to }),
+    /** Nhắn riêng cho nhân viên đang phụ trách, khách không thấy. */
+    whisper: (sid, text) => command({ type: 'chat_whisper', sessionId: sid, text, cid: newCid() }),
+    /** Quản lý nhận khách về mình; server gửi lại chat_view có agent là mình. */
+    takeOver: (sid) => command({ type: 'chat_take_over', sessionId: sid }),
     closeSession: (sid) => dispatch(actions.sessionClosed(sid)),
   };
 }
