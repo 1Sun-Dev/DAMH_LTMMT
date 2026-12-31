@@ -7,3 +7,4 @@ export { formatBytes, formatClock, formatDuration, formatRtt, formatWho } from '
 export { formatAverage, formatShare, formatStars, getRecordOutcome } from './formatReport';
 export { countLongWaits, countOverdue, isLongWait, LONG_WAIT_MINUTES } from './isLongWait';
 export { getWatchSubtitle } from './getWatchSubtitle';
+export { csvCell, reportToCsv } from './reportToCsv';

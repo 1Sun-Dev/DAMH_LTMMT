@@ -2828,6 +2828,71 @@ public final class ChatTest {
             }
         });
 
+        test("49. Báo cáo chi tiết: thời gian xử lý, số lần bị nhắc, theo nhân viên và phòng; quản lý tiếp quản có dòng riêng", () -> {
+            Path dir = Files.createTempDirectory("chattest-bao-cao");
+            ChatApp server = new ChatApp(0, dir, Paths.get("web-dist"));
+            server.start();
+            port = server.getPort();
+            long normalRemind = Config.replyRemindMs;
+            Config.replyRemindMs = 1000;
+            try {
+                Client an = Client.connect("An");
+                loginToken(an, "nv1", "matkhau1");
+                Client ql = Client.connect("Quản lý");
+                loginToken(ql, "ql1", "matkhauql1");
+
+                // Cuộc 1: An để khách chờ tới mức bị nhắc, rồi trả lời và kết thúc
+                Client lan = Client.connect("Lan");
+                register(lan, "Lan");
+                lan.send("type", "customer_join", "issue", "cần hỗ trợ", "department", "tu-van");
+                String first = (String) map(lan.await("joined").get("session")).get("id");
+                an.await("session_start", m -> first.equals(map(m.get("session")).get("id")), 3000);
+                an.await("reply_reminder", m -> first.equals(m.get("sessionId")), 4000);
+                an.send("type", "msg", "sessionId", first, "text", "Dạ em đây", "cid", "r1");
+                Thread.sleep(300);
+                an.send("type", "end_session", "sessionId", first);
+                lan.await("status", m -> "ended".equals(m.get("status")), 3000);
+
+                // Cuộc 2: quản lý tiếp quản rồi kết thúc
+                Client minh = Client.connect("Minh");
+                register(minh, "Minh");
+                minh.send("type", "customer_join", "issue", "muốn gặp quản lý", "department", "tu-van");
+                String second = (String) map(minh.await("joined").get("session")).get("id");
+                an.await("session_start", m -> second.equals(map(m.get("session")).get("id")), 3000);
+                ql.send("type", "chat_take_over", "sessionId", second);
+                minh.await("status", m -> "Đỗ Mai Lan".equals(m.get("agentName")), 3000);
+                ql.send("type", "msg", "sessionId", second, "text", "Tôi là quản lý", "cid", "r2");
+                ql.send("type", "end_session", "sessionId", second);
+                minh.await("status", m -> "ended".equals(m.get("status")), 3000);
+
+                String today = java.time.LocalDate.now().toString();
+                ql.send("type", "report", "from", today, "to", today);
+                Map<String, Object> report = map(ql.await("report", m -> true, 3000).get("report"));
+                Map<String, Object> total = map(report.get("total"));
+                check(Json.num(total, "total", 0) == 2 && Json.num(total, "reminders", 0) >= 1, "tổng kỳ phải có 2 cuộc và số lần bị nhắc: " + total);
+                check(total.get("avgHandleMs") != null && Json.num(total, "maxHandleMs", 0) >= Json.num(total, "avgHandleMs", 0), "phải có thời gian xử lý trung bình và lâu nhất: " + total);
+
+                Map<String, Object> anRow = null;
+                Map<String, Object> managerRow = null;
+                for (Object o : list(report.get("agents"))) {
+                    Map<String, Object> row = map(o);
+                    if ("nv1".equals(row.get("id"))) anRow = row;
+                    if ("ql1".equals(row.get("id"))) managerRow = row;
+                }
+                check(anRow != null && Json.num(anRow, "total", 0) == 1 && Json.num(anRow, "reminders", 0) >= 1 && anRow.get("avgHandleMs") != null, "dòng của An sai: " + anRow);
+                check(managerRow != null && "Đỗ Mai Lan (quản lý)".equals(managerRow.get("name")) && Json.num(managerRow, "total", 0) == 1, "quản lý tiếp quản phải có dòng riêng: " + managerRow);
+
+                Map<String, Object> room = null;
+                for (Object o : list(report.get("departments"))) {
+                    if ("tu-van".equals(map(o).get("id"))) room = map(o);
+                }
+                check(room != null && Json.num(room, "reminders", 0) >= 1 && room.get("avgHandleMs") != null, "phòng Tư vấn phải có số liệu mới: " + room);
+            } finally {
+                Config.replyRemindMs = normalRemind;
+                server.stop();
+            }
+        });
+
         srv14.stop();
 
         System.out.println();

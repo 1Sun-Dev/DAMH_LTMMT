@@ -7,10 +7,11 @@ import CommentList from '~/pages/agent/components/managerDesk/reportPanel/commen
 import DayChart from '~/pages/agent/components/managerDesk/reportPanel/dayChart';
 import StatTable from '~/pages/agent/components/managerDesk/reportPanel/statTable';
 import StatCards from '~/pages/agent/components/managerDesk/statCards';
-import { formatAverage, formatShare, formatStars } from '~/pages/agent/helpers';
+import { formatAverage, formatShare, formatStars, reportToCsv } from '~/pages/agent/helpers';
 import { useChat } from '~/services/chatContext';
 import { selectManager } from '~/store/slices/managerSlice';
 import { formatDay, getLastDays } from '~/utils/dateRange';
+import { downloadText } from '~/utils/downloadText';
 
 const PRESETS = [7, 30];
 
@@ -42,6 +43,8 @@ export default function ReportPanel() {
     { label: 'Khách bỏ hàng', value: formatShare(total.missed, total.total) },
     { label: 'Chờ trung bình', value: formatAverage(total.avgWaitMs) },
     { label: 'Trả lời câu đầu sau', value: formatAverage(total.avgReplyMs) },
+    { label: 'Xử lý trung bình', value: formatAverage(total.avgHandleMs) },
+    { label: 'Bị nhắc trả lời', value: total.reminders },
     { label: 'Điểm sao (lượt)', value: formatStars(total.ratingAvg, total.ratingCount) },
   ];
 
@@ -53,6 +56,7 @@ export default function ReportPanel() {
         <FormField id="report-from" name="from" label="Từ ngày" type="date" defaultValue={from} required />
         <FormField id="report-to" name="to" label="Đến ngày" type="date" defaultValue={to} required />
         <Button type="submit">Xem</Button>
+        <Button variant="outline" onClick={() => downloadText(`bao-cao-${from}-den-${to}.csv`, reportToCsv(report))}>Xuất CSV</Button>
       </form>
       <StatCards items={cards} />
       <div className="px-4"><DayChart days={days} /></div>

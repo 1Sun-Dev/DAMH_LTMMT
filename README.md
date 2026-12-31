@@ -279,7 +279,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `templates` | Nhân viên, quản lý | `items[]` {id, title, text} | Câu trả lời mẫu |
 | `hours` | Quản lý | `hours` {enabled, days, open, close} | Giờ làm việc đang đặt |
 | `chat_results`, `chat_record` | Quản lý | `total`, `items[]`; `session` kèm `messages[]` | Kết quả tra cứu (tối đa 50 cuộc mới nhất), và một cuộc mở ra đọc |
-| `report` | Quản lý | `report` {total, days[], departments[], agents[], comments[]} | Mỗi dòng có số cuộc, được tiếp, bỏ hàng, lời nhắn, thời gian chờ và trả lời trung bình, điểm sao |
+| `report` | Quản lý | `report` {total, days[], departments[], agents[], comments[]} | Mỗi dòng có số cuộc, được tiếp, bỏ hàng, lời nhắn, thời gian chờ và trả lời câu đầu trung bình, thời gian xử lý trung bình và lâu nhất (`avgHandleMs`, `maxHandleMs`, từ lúc nhận tới lúc kết thúc), số lần bị nhắc trả lời (`reminders`), điểm sao. Quản lý đã tiếp quản cuộc chat có dòng riêng "(quản lý)". Nút "Xuất CSV" trên màn Báo cáo tạo file ngay ở trình duyệt (`helpers/reportToCsv`) |
 | `audit`, `blocked_customers` | Quản lý | `items[]` | Nhật ký thao tác; khách đang bị chặn |
 | `saved` | Quản lý | `kind`, `message` | Đã lưu xong một form ở mục Nhân viên hoặc Cài đặt |
 | `login_error` | Người đăng nhập | `message` | Sai tài khoản/mật khẩu (sai 5 lần thì bị ngắt) |

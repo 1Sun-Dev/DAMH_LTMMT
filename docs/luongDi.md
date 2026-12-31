@@ -73,7 +73,8 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Quản lý soạn câu hỏi cho bot | `faq_save`, `faq_remove` | `SettingController.saveFaq` / `removeFaq` | `FaqService.save` / `remove` → `NotifyService.allFaqs` |
 | Quản lý tiếp quản cuộc chat | `chat_take_over` | `ManagerController.takeOver` | `ManagerService.takeOver` → `TransferService.toManager`; sau đó quản lý nhắn qua `msg` như nhân viên |
 | Tra cứu chat đã kết thúc | `chat_search`, `chat_record` | `ReportController.search` / `openRecord` | `RecordService.search` / `open` |
-| Báo cáo | `report` | `ReportController.report` | `ReportService.create`: đi một vòng qua mọi phiên, cộng dồn vào dòng của ngày, phòng, nhân viên |
+| Báo cáo | `report` | `ReportController.report` | `ReportService.create`: đi một vòng qua mọi phiên, cộng dồn vào dòng của ngày, phòng, nhân viên (thêm thời gian xử lý, số lần bị nhắc; quản lý tiếp quản có dòng riêng) |
+| Xuất báo cáo ra Excel | (không gửi lệnh) | — | Giao diện: `helpers/reportToCsv` đổi báo cáo đang xem thành CSV, `utils/downloadText` tải về kèm BOM để Excel đọc đúng tiếng Việt |
 | Nhật ký thao tác | `audit` | `ReportController.audit` | `AuditService.findLatest`. Ghi vào thì mỗi service tự gọi `AuditService.write` khi việc đã xong |
 | Thêm, đổi tên, ẩn phòng ban | `department_create`, `department_rename`, `department_hide` | `SettingController` | `DepartmentService` → `NotifyService.departments` |
 | Đặt giờ làm việc | `hours_save` | `SettingController.saveHours` | `HoursService.save`. Khách hỏi `departments` thì `HoursService.view` trả lời trong giờ hay ngoài giờ |

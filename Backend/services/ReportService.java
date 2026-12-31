@@ -38,6 +38,12 @@ public final class ReportService {
         int replyCount;
         int ratingSum;
         int ratingCount;
+        /** Thời gian xử lý: từ lúc nhân viên nhận tới lúc kết thúc, chỉ tính cuộc đã xong. */
+        long handleSum;
+        int handleCount;
+        long handleMax;
+        /** Số lần nhân viên bị nhắc vì để khách chờ trả lời quá lâu. */
+        int reminders;
     }
 
     private ReportService() {}
@@ -57,7 +63,7 @@ public final class ReportService {
             add(all, session);
             add(days.get(day.toString()), session);
             add(departments.get(session.department), session);
-            add(agents.get(session.agent), session);
+            add(agentRow(agents, session.agent), session);
             if (session.rating > 0) {
                 rated.add(session);
             }
@@ -104,6 +110,27 @@ public final class ReportService {
         return agents;
     }
 
+    /**
+     * Dòng của người phụ trách. Quản lý không có dòng sẵn (không nhận khách thường xuyên),
+     * nên chỉ thêm khi quản lý đã tiếp quản cuộc chat nào đó trong kỳ.
+     */
+    private static Stats agentRow(Map<String, Stats> agents, String username) {
+        if (username == null) {
+            return null;
+        }
+        Stats row = agents.get(username);
+        if (row != null) {
+            return row;
+        }
+        Agent agent = AgentModel.findByUsername(username);
+        if (agent == null) {
+            return null;
+        }
+        row = named(agent.name + " (quản lý)");
+        agents.put(username, row);
+        return row;
+    }
+
     private static Stats named(String name) {
         Stats stats = new Stats();
         stats.name = name;
@@ -118,8 +145,10 @@ public final class ReportService {
             return;
         }
         stats.total = stats.total + 1;
+        stats.reminders = stats.reminders + session.reminders;
         addOutcome(stats, session);
         addTimes(stats, session);
+        addHandling(stats, session);
         if (session.rating > 0) {
             stats.ratingSum = stats.ratingSum + session.rating;
             stats.ratingCount = stats.ratingCount + 1;
@@ -158,6 +187,20 @@ public final class ReportService {
         stats.replyCount = stats.replyCount + 1;
     }
 
+    /** Cuộc đã kết thúc và từng có người nhận thì mới biết đã xử lý mất bao lâu. */
+    private static void addHandling(Stats stats, Session session) {
+        boolean finished = session.status == SessionStatus.ENDED && session.endedAt > 0;
+        if (!finished || session.acceptedAt == 0) {
+            return;
+        }
+        long handleMs = session.endedAt - session.acceptedAt;
+        stats.handleSum = stats.handleSum + handleMs;
+        stats.handleCount = stats.handleCount + 1;
+        if (handleMs > stats.handleMax) {
+            stats.handleMax = handleMs;
+        }
+    }
+
     /** Lúc nhân viên nhắn câu đầu tiên. 0 = chưa nhắn câu nào. */
     private static long findFirstReply(Session session) {
         for (Map<String, Object> message : session.messages) {
@@ -189,6 +232,9 @@ public final class ReportService {
         view.put("noted", stats.noted);
         view.put("avgWaitMs", average(stats.waitSum, stats.waitCount));
         view.put("avgReplyMs", average(stats.replySum, stats.replyCount));
+        view.put("avgHandleMs", average(stats.handleSum, stats.handleCount));
+        view.put("maxHandleMs", stats.handleCount == 0 ? null : stats.handleMax);
+        view.put("reminders", stats.reminders);
         view.put("ratingAvg", averageRating(stats));
         view.put("ratingCount", stats.ratingCount);
         return view;
