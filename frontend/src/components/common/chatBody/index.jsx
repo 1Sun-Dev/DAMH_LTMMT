@@ -15,15 +15,17 @@ const findMessage = (session, id) => session.messages.find((message) => message.
  * Phần thân khung chat, dùng chung cho khách, nhân viên và quản lý: thanh tìm, tin ghim, danh sách tin, ô nhập.
  * composer = {value, label, onChange, onSend(text, replyTo), onAttach}; null là chỉ đọc, không thao tác được trên tin.
  * messageActions = false: có ô nhập nhưng không thả cảm xúc, trả lời, ghim (ô nhắn riêng của quản lý chưa tiếp quản).
+ * onRemove(sessionId, messageId): có thì thêm việc gỡ tin (chỉ quản lý).
  * children nằm giữa danh sách tin và ô nhập (vd. bảng chấm sao). list = các thuộc tính riêng của MessageList.
  */
-export default function ChatBody({ session, mine, past = [], pending = [], composer = null, messageActions = true, searching, onSearchEnd, children, ...list }) {
+export default function ChatBody({ session, mine, past = [], pending = [], composer = null, messageActions = true, onRemove, searching, onSearchEnd, children, ...list }) {
   const chat = useChat();
   const [replyId, setReplyId] = useState(null);
   const { focused, jump } = useJump();
   const pinned = session.pinnedId ? findMessage(session, session.pinnedId) : null;
   const replying = composer && replyId ? findMessage(session, replyId) : null; // tin gốc bị thu hồi thì dải trả lời tự mất
-  const actions = composer && messageActions && { react: chat.react, pin: chat.pin, recall: chat.recall, reply: setReplyId };
+  const chatActions = composer && messageActions && { react: chat.react, pin: chat.pin, recall: chat.recall, reply: setReplyId };
+  const actions = onRemove ? { ...chatActions, remove: onRemove } : chatActions;
 
   const send = (text) => {
     composer.onSend(text, replying?.id);

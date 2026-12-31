@@ -13,6 +13,7 @@ public final class Errors {
     public static final String NO_PERMISSION = "Không có quyền thực hiện lệnh này";
     public static final String NOT_YOUR_SESSION = "Không có quyền với phiên này";
     public static final String CHAT_NOT_ACTIVE = "Cuộc chat này không còn diễn ra";
+    public static final String CHAT_NOT_FOUND = "Không tìm thấy cuộc chat này";
     public static final String ALREADY_TAKEN_OVER = "Bạn đang phụ trách cuộc chat này rồi";
 
     public static final String ANNOUNCEMENT_INVALID = "Vui lòng nhập nội dung thông báo (≤1000 ký tự)";
@@ -102,6 +103,7 @@ public final class Errors {
     public static final String FAQ_KEYWORDS_INVALID = "Vui lòng nhập từ khóa, cách nhau bằng dấu phẩy (≤200 ký tự)";
     public static final String FAQ_ANSWER_INVALID = "Vui lòng nhập câu trả lời (≤1000 ký tự)";
     public static final String FAQ_NOT_FOUND = "Câu hỏi này không còn";
+    public static final String RECALL_TOO_LATE = "Chỉ thu hồi được tin trong vòng 24 giờ sau khi gửi";
     public static final String TOO_MANY_FAQS = "Đã đủ 50 câu hỏi thường gặp, hãy xóa bớt";
     public static final String CUSTOMER_INVALID = "Không tìm thấy tài khoản khách này";
     public static final String BLOCK_REASON_INVALID = "Vui lòng nhập lý do chặn (≤200 ký tự)";

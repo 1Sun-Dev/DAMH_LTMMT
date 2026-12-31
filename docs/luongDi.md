@@ -46,7 +46,8 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Gửi tin | `msg` | `ChatController.sendMessage` | `ChatService.sendMessage` |
 | Nhân viên xem tin cũ của khách đang tiếp | `customer_history` | `ChatController.customerHistory` | `SessionService.findForStaff` (có đang tiếp không) → `HistoryService.findForStaff` → `ViewService.historyForStaff` |
 | Thả cảm xúc | `react` | `ChatController.react` | `MessageService.react` → `NotifyService.messageChanged` |
-| Thu hồi tin | `recall` | `ChatController.recall` | `MessageService.recall` (có file thì `MediaModel.remove`) → `NotifyService.messageChanged` |
+| Thu hồi tin | `recall` | `ChatController.recall` | `MessageService.recall` (quá 24 giờ thì từ chối; có file thì `MediaModel.remove`) → `NotifyService.messageChanged` |
+| Quản lý gỡ tin vi phạm | `message_remove` | `ManagerController.removeMessage` | `ManagerService.removeMessage` → `MessageService.removeByManager` (dùng chung phần xoá với thu hồi, thêm `removedBy`) |
 | Ghim, bỏ ghim tin | `pin` | `ChatController.pin` | `MessageService.pin` → `NotifyService.pinned` |
 | Đọc tin (hiện "Đã xem") | `seen` | `ChatController.seen` | `SeenService.markSeen` → `NotifyService.agentSeen` / `customerSeen` |
 | Nhân viên chọn khách đang chờ | `queue_pick` | `ChatController.pickWaiting` | `QueueService.pick` → `assignWaiting` |

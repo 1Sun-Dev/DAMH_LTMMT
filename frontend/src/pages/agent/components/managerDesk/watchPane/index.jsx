@@ -41,6 +41,15 @@ export default function WatchPane({ session, chat: row, desk, onAssign, onClose 
   const askEnd = () =>
     setAsk({ title: `Kết thúc phiên với ${customerName}?`, body: 'Khách sẽ được mời đánh giá.', action: 'Kết thúc', onOk: () => chat.end(id) });
 
+  // Gỡ là xóa hẳn nội dung (cả ảnh), không hoàn tác được, nên hỏi lại
+  const askRemove = (sessionId, messageId) =>
+    setAsk({
+      title: 'Gỡ tin nhắn này?',
+      body: 'Nội dung bị xóa hẳn, hai bên chỉ còn thấy "Tin nhắn đã bị quản lý gỡ". Không hoàn tác được.',
+      action: 'Gỡ tin',
+      onOk: () => chat.removeMessage(sessionId, messageId),
+    });
+
   const ownComposer = {
     value: drafts[id] ?? '',
     label: `Nhắn cho ${customerName}`,
@@ -101,6 +110,7 @@ export default function WatchPane({ session, chat: row, desk, onAssign, onClose 
         seenUpTo={session.seenByCustomer}
         composer={composer}
         messageActions={mine}
+        onRemove={askRemove}
         searching={searching}
         onSearchEnd={() => setSearching(false)}
       >

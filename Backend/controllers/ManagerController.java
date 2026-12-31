@@ -68,6 +68,13 @@ public final class ManagerController {
         ManagerService.whisper(req.user, sessionId, text, cid);
     }
 
+    /** Gỡ một tin vi phạm. Cuộc đang diễn ra hay đã kết thúc đều được. */
+    public static void removeMessage(Request req, Response res) {
+        String sessionId = Input.id(req, "sessionId");
+        long messageId = req.number("messageId");
+        ManagerService.removeMessage(req.user, sessionId, messageId);
+    }
+
     public static void takeOver(Request req, Response res) {
         String sessionId = Input.id(req, "sessionId");
         ManagerService.takeOver(req.user, sessionId);

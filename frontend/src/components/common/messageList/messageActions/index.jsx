@@ -15,7 +15,7 @@ const EDGE = 8; // cách mép khung chat
  * Hai nút cạnh bong bóng, rê chuột vào tin thì hiện: Trả lời, và menu (cảm xúc, trả lời, ghim, thu hồi).
  * Điện thoại không rê chuột được nên luôn hiện nút menu. myReaction = cảm xúc mình đã thả, bấm lại là bỏ.
  */
-export default function MessageActions({ own, pinned, myReaction, onReact, onReply, onPin, onRecall }) {
+export default function MessageActions({ own, pinned, myReaction, onReact, onReply, onPin, onRecall, onRemove }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState({ below: false, left: 0 });
   const close = useCallback(() => setOpen(false), []);
@@ -70,6 +70,7 @@ export default function MessageActions({ own, pinned, myReaction, onReact, onRep
           <button type="button" className={ITEM} onClick={run(onReply)}>Trả lời</button>
           <button type="button" className={ITEM} onClick={run(onPin)}>{pinned ? 'Bỏ ghim' : 'Ghim'}</button>
           {onRecall && <button type="button" className={cn(ITEM, 'text-danger')} onClick={run(onRecall)}>Thu hồi</button>}
+          {onRemove && <button type="button" className={cn(ITEM, 'text-danger')} onClick={run(onRemove)}>Gỡ tin (quản lý)</button>}
         </div>
       )}
     </div>

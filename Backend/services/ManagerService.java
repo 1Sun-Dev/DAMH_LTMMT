@@ -150,6 +150,11 @@ public final class ManagerService {
         ChatService.addInternalMessage(manager, session, text, cid);
     }
 
+    public static void removeMessage(User user, String sessionId, long messageId) {
+        Session session = SessionService.findAny(sessionId);
+        MessageService.removeByManager(user, session, messageId);
+    }
+
     /** Nhận khách về mình. Từ đó quản lý nhắn, gửi ảnh, kết thúc như một nhân viên, chỉ với cuộc này. */
     public static void takeOver(User user, String sessionId) {
         Session session = SessionService.findActive(sessionId);

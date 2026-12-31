@@ -67,6 +67,8 @@ public final class Config {
     public static int maxReportComments = 30;
     /** Số câu trả lời mẫu. Câu báo lỗi TOO_MANY_TEMPLATES ghi 50. */
     public static int maxTemplates = 50;
+    /** Người gửi chỉ thu hồi được tin trong khoảng này. Câu báo lỗi RECALL_TOO_LATE ghi 24 giờ. */
+    public static long recallLimitMs = 24 * HOUR;
     /** Số câu hỏi thường gặp tối đa cho bot. */
     public static int maxFaqs = 50;
 

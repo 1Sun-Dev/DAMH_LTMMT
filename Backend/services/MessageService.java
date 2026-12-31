@@ -1,5 +1,6 @@
 package services;
 
+import configs.Config;
 import constants.AppError;
 import constants.Errors;
 import constants.Reactions;
@@ -46,7 +47,27 @@ public final class MessageService {
     public static void recall(User user, Session session, long messageId) {
         Map<String, Object> message = findUsable(session, messageId);
         checkCanRecall(user, session, message);
+        wipe(session, message);
+    }
 
+    /**
+     * Quản lý gỡ tin vi phạm của bất kỳ ai (khách, nhân viên, bot), kể cả ở cuộc đã kết thúc.
+     * Xóa nội dung như thu hồi, nhưng ghi removedBy để hai bên thấy "đã bị quản lý gỡ" chứ không phải người gửi tự thu hồi.
+     */
+    public static void removeByManager(User user, Session session, long messageId) {
+        Map<String, Object> message = findChatMessage(session, messageId);
+        if (message == null) {
+            throw new AppError(Errors.MESSAGE_NOT_FOUND);
+        }
+        String sender = Json.str(message, "name");
+        message.put("removedBy", "manager");
+        wipe(session, message);
+        AuditService.write(user, "Gỡ tin nhắn của " + sender + " trong cuộc chat của khách " + session.customerName);
+    }
+
+    /** Bỏ chữ, ảnh, cảm xúc, phần trích; tin vẫn giữ chỗ trong cuộc chat để thứ tự không bị xô lệch. */
+    private static void wipe(Session session, Map<String, Object> message) {
+        long messageId = Json.num(message, "id", 0);
         removeFile(message);
         message.put("text", "");
         message.remove("attachment");
@@ -108,6 +129,11 @@ public final class MessageService {
         // Câu mở đầu còn nằm ở tiêu đề cuộc chat và hàng đợi, thu hồi mỗi tin nhắn thì vẫn lộ. Câu này không có cid
         if (message.get("cid") == null) {
             throw new AppError(Errors.CANNOT_RECALL_ISSUE);
+        }
+        // Tin đã cũ: người kia có thể đã đọc và làm theo, thu hồi lúc này dễ gây hiểu lầm
+        long ageMs = System.currentTimeMillis() - Json.num(message, "ts", 0);
+        if (ageMs > Config.recallLimitMs) {
+            throw new AppError(Errors.RECALL_TOO_LATE);
         }
         // Khách vừa được chuyển sang: tin trước đó là của nhân viên cũ, không phải của mình
         boolean beforeMe = Json.num(message, "id", 0) <= session.agentSince;

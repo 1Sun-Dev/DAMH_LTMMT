@@ -1674,6 +1674,7 @@ public final class ChatTest {
             allowed.put("announcement_read", "N");
             allowed.put("faq_save", "Q");
             allowed.put("faq_remove", "Q");
+            allowed.put("message_remove", "Q");
             check(allowed.keySet().equals(routes.Routes.create().types()), "bảng quyền thiếu hoặc thừa lệnh: " + routes.Routes.create().types());
 
             Map<String, Client> people = new LinkedHashMap<>();
@@ -2745,6 +2746,86 @@ public final class ChatTest {
             loginToken(qlBack, "ql1", "matkhauql1");
             check(Json.stringify(qlBack.await("faqs", m -> true, 3000)).contains("12 tháng"), "câu hỏi thường gặp phải được lưu");
             again.stop();
+        });
+
+        test("48. Gỡ tin: quản lý gỡ tin vi phạm của ai cũng được, hai bên thấy đã bị gỡ; người gửi chỉ thu hồi trong hạn", () -> {
+            Path dir = Files.createTempDirectory("chattest-go-tin");
+            ChatApp server = new ChatApp(0, dir, Paths.get("web-dist"));
+            server.start();
+            port = server.getPort();
+            long normalRecall = Config.recallLimitMs;
+            try {
+                Client an = Client.connect("An");
+                String anToken = loginToken(an, "nv1", "matkhau1");
+                Client ql = Client.connect("Quản lý");
+                loginToken(ql, "ql1", "matkhauql1");
+                Client lan = Client.connect("Lan");
+                String lanToken = register(lan, "Lan");
+                lan.send("type", "customer_join", "issue", "hỏi giá", "department", "tu-van");
+                String sessionId = (String) map(lan.await("joined").get("session")).get("id");
+                an.await("session_start");
+
+                // Khách gửi tin vi phạm kèm ảnh, nhân viên gửi một tin
+                lan.send("type", "msg", "sessionId", sessionId, "text", "nội dung vi phạm", "cid", "x1");
+                long badId = Json.num(msgOf(an.await("message", m -> "nội dung vi phạm".equals(msgOf(m).get("text")), 3000)), "id", 0);
+                upload(lanToken, sessionId, "image/png", fakePng(800), "x-anh");
+                Map<String, Object> photo = msgOf(an.await("message", m -> msgOf(m).get("attachment") != null, 3000));
+                String fileId = (String) map(photo.get("attachment")).get("id");
+                an.send("type", "msg", "sessionId", sessionId, "text", "Dạ em kiểm tra", "cid", "x2");
+                long agentMsgId = Json.num(msgOf(lan.await("message", m -> "Dạ em kiểm tra".equals(msgOf(m).get("text")), 3000)), "id", 0);
+
+                // Quản lý gỡ tin của khách: hai bên nhận tin đã bị gỡ, nội dung hết hẳn
+                ql.send("type", "message_remove", "sessionId", sessionId, "messageId", badId);
+                Map<String, Object> removed = msgOf(lan.await("message_changed", m -> Json.num(msgOf(m), "id", 0) == badId, 3000));
+                check("manager".equals(removed.get("removedBy")) && Boolean.TRUE.equals(removed.get("recalled")) && "".equals(removed.get("text")), "tin phải bị gỡ: " + removed);
+                an.await("message_changed", m -> Json.num(msgOf(m), "id", 0) == badId, 3000);
+                // Gỡ ảnh: file bị xóa khỏi ổ đĩa
+                ql.send("type", "message_remove", "sessionId", sessionId, "messageId", Json.num(photo, "id", 0));
+                an.await("message_changed", m -> Json.num(msgOf(m), "id", 0) == Json.num(photo, "id", 0), 3000);
+                check(download(anToken, fileId).statusCode() == 404 && !Files.exists(dir.resolve("uploads").resolve(fileId)), "ảnh bị gỡ phải bị xóa");
+                // Gỡ tin của nhân viên cũng được; gỡ lại tin đã gỡ, dòng hệ thống, mã lạ thì báo không còn
+                ql.send("type", "message_remove", "sessionId", sessionId, "messageId", agentMsgId);
+                lan.await("message_changed", m -> Json.num(msgOf(m), "id", 0) == agentMsgId, 3000);
+                for (long wrongId : new long[]{badId, 1, 9999}) {
+                    ql.send("type", "message_remove", "sessionId", sessionId, "messageId", wrongId);
+                    check(constants.Errors.MESSAGE_NOT_FOUND.equals(ql.await("error").get("message")), "gỡ tin không hợp lệ phải báo lỗi: " + wrongId);
+                }
+                ql.send("type", "audit");
+                check(Json.stringify(ql.await("audit", m -> true, 3000)).contains("Gỡ tin nhắn của Lan"), "gỡ tin phải ghi nhật ký");
+
+                // Thu hồi quá hạn bị chặn, trong hạn vẫn được
+                lan.send("type", "msg", "sessionId", sessionId, "text", "tin cũ", "cid", "x3");
+                long oldId = Json.num(msgOf(an.await("message", m -> "tin cũ".equals(msgOf(m).get("text")), 3000)), "id", 0);
+                Config.recallLimitMs = 500;
+                Thread.sleep(700);
+                lan.send("type", "recall", "sessionId", sessionId, "messageId", oldId);
+                check(constants.Errors.RECALL_TOO_LATE.equals(lan.await("error").get("message")), "quá hạn thì không thu hồi được");
+                Config.recallLimitMs = normalRecall;
+                lan.send("type", "recall", "sessionId", sessionId, "messageId", oldId);
+                Map<String, Object> recalled = msgOf(an.await("message_changed", m -> Json.num(msgOf(m), "id", 0) == oldId, 3000));
+                check(recalled.get("removedBy") == null, "người gửi tự thu hồi thì không có removedBy: " + recalled);
+
+                // Cuộc đã kết thúc vẫn gỡ được (sau khi đọc lại ở mục Tra cứu); bật lại server vẫn là "đã bị gỡ"
+                lan.send("type", "msg", "sessionId", sessionId, "text", "câu cuối", "cid", "x4");
+                long lastId = Json.num(msgOf(an.await("message", m -> "câu cuối".equals(msgOf(m).get("text")), 3000)), "id", 0);
+                an.send("type", "end_session", "sessionId", sessionId);
+                lan.await("status", m -> "ended".equals(m.get("status")), 3000);
+                ql.send("type", "message_remove", "sessionId", sessionId, "messageId", lastId);
+                lan.await("message_changed", m -> Json.num(msgOf(m), "id", 0) == lastId, 3000);
+                server.stop();
+                ChatApp again = new ChatApp(0, dir, Paths.get("web-dist"));
+                again.start();
+                port = again.getPort();
+                Client lanBack = Client.connect("Lan sau khi bật lại");
+                lanBack.send("type", "resume", "token", lanToken);
+                lanBack.await("customer_ok");
+                lanBack.send("type", "history", "department", "tu-van");
+                String history = Json.stringify(lanBack.await("history"));
+                check(!history.contains("nội dung vi phạm") && history.contains("\"removedBy\":\"manager\""), "tin bị gỡ phải còn là đã gỡ sau khi bật lại");
+                again.stop();
+            } finally {
+                Config.recallLimitMs = normalRecall;
+            }
         });
 
         srv14.stop();

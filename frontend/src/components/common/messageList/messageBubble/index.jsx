@@ -1,6 +1,6 @@
 import Attachment from '~/components/common/messageList/attachment';
 import { cn } from '~/utils/cn';
-import { RECALLED } from '~/utils/messages';
+import { RECALLED, REMOVED } from '~/utils/messages';
 import { listReactions } from '~/utils/reactions';
 
 function ReactionMark({ reactions }) {
@@ -20,7 +20,7 @@ function ReactionMark({ reactions }) {
  * attachment = ảnh/video kèm theo (tin chỉ có file thì text rỗng). viewer = ai đang xem, để tải file đúng token.
  * quote = đoạn trích khi trả lời, children = các nút thao tác; do MessageList truyền vào. focused = đang được nhảy tới.
  */
-export default function MessageBubble({ id, text, time, name, own, first, pending, attachment, viewer, recalled, internal, reactions, quote, focused, children }) {
+export default function MessageBubble({ id, text, time, name, own, first, pending, attachment, viewer, recalled, removed, internal, reactions, quote, focused, children }) {
   const hasReaction = Object.keys(reactions ?? {}).length > 0;
   return (
     <div id={id} className={cn('group relative flex max-w-bubble', own ? 'self-end' : 'self-start', first && 'mt-3', hasReaction && 'mb-4')}>
@@ -40,7 +40,7 @@ export default function MessageBubble({ id, text, time, name, own, first, pendin
         {internal && <span className="text-tiny font-semibold text-warning">Nội bộ · khách không thấy</span>}
         {quote}
         {attachment && <Attachment viewer={viewer} attachment={attachment} />}
-        {recalled && <span className="italic text-fg-muted">{RECALLED}</span>}
+        {recalled && <span className="italic text-fg-muted">{removed ? REMOVED : RECALLED}</span>}
         {text && <span className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{text}</span>}
         <span className={cn('self-end text-tiny', own && !pending && !recalled ? 'text-heading' : 'text-fg-muted')}>{time}</span>
       </div>

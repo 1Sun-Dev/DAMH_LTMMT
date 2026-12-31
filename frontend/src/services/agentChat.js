@@ -243,6 +243,8 @@ export function createAgentChat(store) {
     },
     assignChat: (sid, to) => command({ type: 'chat_assign', sessionId: sid, to }),
     readAnnouncement: (id) => command({ type: 'announcement_read', id }),
+    /** Quản lý gỡ tin vi phạm; server gửi message_changed cho mọi người đang xem. */
+    removeMessage: (sid, messageId) => command({ type: 'message_remove', sessionId: sid, messageId }),
     /** Nhắn riêng cho nhân viên đang phụ trách, khách không thấy. */
     whisper: (sid, text) => command({ type: 'chat_whisper', sessionId: sid, text, cid: newCid() }),
     /** Quản lý nhận khách về mình; server gửi lại chat_view có agent là mình. */

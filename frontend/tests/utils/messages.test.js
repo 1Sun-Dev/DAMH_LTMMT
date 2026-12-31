@@ -33,3 +33,13 @@ test('hai bên thả giống nhau thì gộp một hình', () => {
   assert.deepEqual(listReactions({ customer: 'haha', agent: 'heart' }).map(({ name }) => name), ['heart', 'haha']);
   assert.deepEqual(listReactions(), []);
 });
+
+test('thu hồi chỉ trong 24 giờ; tin bị quản lý gỡ có chữ riêng', async () => {
+  const { RECALL_LIMIT_MS } = await import('~/utils/messages');
+  const now = 1_000_000_000_000;
+  const fresh = { id: 3, from: 'agent', cid: 'c', ts: now - 1000 };
+  const old = { ...fresh, ts: now - RECALL_LIMIT_MS - 1 };
+  assert.equal(canRecall(fresh, 'agent', 0, now), true);
+  assert.equal(canRecall(old, 'agent', 0, now), false);
+  assert.equal(describeMessage({ text: '', recalled: true, removedBy: 'manager' }), 'Tin nhắn đã bị quản lý gỡ');
+});

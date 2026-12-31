@@ -223,7 +223,8 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `typing` | Cả hai | `sessionId`, `typing` (bool) | Báo "đang gõ" |
 | `seen` | Cả hai | `sessionId`, `upTo` (mã tin) | Đã đọc tới tin `upTo`. Mã phải có thật và chỉ được tăng |
 | `react` | Cả hai | `sessionId`, `messageId`, `reaction` (heart, like, haha, wow, sad, angry) | Thả cảm xúc. Mỗi phía một cảm xúc cho mỗi tin; gửi tên khác là đổi, thiếu `reaction` là bỏ |
-| `recall` | Cả hai | `sessionId`, `messageId` | Thu hồi tin của chính mình: xoá hẳn chữ và file ở server. Không thu hồi được câu mở đầu, và tin của nhân viên phụ trách trước |
+| `recall` | Cả hai | `sessionId`, `messageId` | Thu hồi tin của chính mình trong vòng 24 giờ (`Config.recallLimitMs`): xoá hẳn chữ và file ở server. Không thu hồi được câu mở đầu, và tin của nhân viên phụ trách trước |
+| `message_remove` | Quản lý | `sessionId`, `messageId` | Gỡ tin vi phạm của bất kỳ ai, cả ở cuộc đã kết thúc: xoá như thu hồi, tin có thêm `removedBy: manager`; ghi nhật ký |
 | `pin` | Cả hai | `sessionId`, `messageId` | Ghim một tin cho cả hai bên thấy, mỗi cuộc chat một tin. `messageId` = 0 là bỏ ghim |
 | `customer_history` | Nhân viên, quản lý | `sessionId` | Các cuộc chat khác của khách ở phiên này, mọi phòng, tối đa 30 cuộc gần nhất. Nhân viên phải đang phụ trách phiên đó |
 | `end_session` | Cả hai | `sessionId` | Kết thúc một phiên (khách đang chờ thì rời hàng đợi). Phiên im lặng quá 15 phút thì server tự đóng |
@@ -454,7 +455,8 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 | Gửi thông báo cho nhân viên | Không | Nhận, bấm "Đã đọc" | Gửi, xem ai đã đọc |
 | Câu hỏi thường gặp cho bot | Được bot trả lời lúc đang chờ | Không | Soạn |
 | Thả cảm xúc, trả lời, ghim | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
-| Thu hồi tin | Tin của mình | Tin của mình, từ lúc nhận khách | Không |
+| Thu hồi tin | Tin của mình, trong 24 giờ | Tin của mình, từ lúc nhận khách, trong 24 giờ | Không |
+| Gỡ tin vi phạm | Không | Không | Tin của bất kỳ ai |
 | Gửi ảnh, video | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
 | Xem ảnh, video đã gửi | Cuộc của mình, kể cả đã kết thúc | Khách mình đang phụ trách, kể cả ở cuộc cũ | Mọi cuộc |
 | Sửa profile, đổi mật khẩu, đổi ảnh đại diện | Của mình | Của mình | Của mình |

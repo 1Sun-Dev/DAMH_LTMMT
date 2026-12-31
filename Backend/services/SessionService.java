@@ -52,6 +52,15 @@ public final class SessionService {
         return session;
     }
 
+    /** Dành cho quản lý: phiên nào cũng được, đang diễn ra hay đã kết thúc. */
+    public static Session findAny(String sessionId) {
+        Session session = SessionModel.findById(sessionId);
+        if (session == null) {
+            throw new AppError(Errors.CHAT_NOT_FOUND);
+        }
+        return session;
+    }
+
     /** Để đọc: nhân viên chỉ được phiên mình phụ trách, quản lý được mọi phiên đang diễn ra. */
     public static Session findForStaff(User user, String sessionId) {
         if (user.role == Role.MANAGER) {
