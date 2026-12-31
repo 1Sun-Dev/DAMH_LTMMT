@@ -40,6 +40,7 @@ public final class ConnectionService {
         if (agent.role == Role.MANAGER) {
             NotifyService.hours(agent);
             NotifyService.sentAnnouncements();
+            NotifyService.faqs(agent);
         } else {
             NotifyService.announcements(agent);
         }

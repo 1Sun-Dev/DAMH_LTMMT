@@ -67,6 +67,8 @@ public final class Config {
     public static int maxReportComments = 30;
     /** Số câu trả lời mẫu. Câu báo lỗi TOO_MANY_TEMPLATES ghi 50. */
     public static int maxTemplates = 50;
+    /** Số câu hỏi thường gặp tối đa cho bot. */
+    public static int maxFaqs = 50;
 
     private Config() {}
 }

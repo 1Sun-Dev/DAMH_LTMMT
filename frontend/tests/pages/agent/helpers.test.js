@@ -73,3 +73,7 @@ test('đếm cuộc chat để khách chờ trả lời quá lâu; dòng xem tr�
   assert.equal(countOverdue([{ overdue: true }, { overdue: false }, {}]), 1);
   assert.equal(getSessionPreview({ issue: 'x', overdue: true, messages: [{ from: 'customer', text: 'alo' }] }), '⏰ Khách đang chờ bạn trả lời');
 });
+
+test('tin cuối là câu trả lời tự động thì dòng xem trước ghi Bot', () => {
+  assert.equal(getSessionPreview({ issue: 'x', messages: [{ from: 'bot', text: 'Đơn từ 300.000đ miễn phí ship' }] }), 'Bot: Đơn từ 300.000đ miễn phí ship');
+});

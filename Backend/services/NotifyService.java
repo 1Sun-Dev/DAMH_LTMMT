@@ -7,6 +7,7 @@ import entities.Role;
 import entities.Session;
 import entities.SessionStatus;
 import models.AgentModel;
+import models.FaqModel;
 import models.DepartmentModel;
 import models.QueueModel;
 import models.SessionModel;
@@ -234,6 +235,19 @@ public final class NotifyService {
     public static void allTemplates() {
         for (Agent agent : AgentModel.findAll()) {
             templates(agent);
+        }
+    }
+
+    /** Câu hỏi thường gặp, chỉ quản lý cần (để sửa). */
+    public static void faqs(Agent manager) {
+        emit(manager.conn, "faqs", "items", FaqModel.toJson());
+    }
+
+    public static void allFaqs() {
+        for (Agent agent : AgentModel.findAll()) {
+            if (agent.role == Role.MANAGER) {
+                faqs(agent);
+            }
         }
     }
 

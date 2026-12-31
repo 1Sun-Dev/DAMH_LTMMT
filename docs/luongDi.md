@@ -68,6 +68,8 @@ Trình duyệt gửi {type: "msg", text: "xin chào"}
 | Quản lý nhắn riêng cho nhân viên | `chat_whisper` | `ManagerController.whisper` | `ManagerService.whisper` → `ChatService.addInternalMessage` → `NotifyService.internalMessage` (không gửi cho khách) |
 | Quản lý gửi thông báo | `announce` | `AnnouncementController.send` | `AnnouncementService.send` (chốt người nhận) → `NotifyService.announcements` / `sentAnnouncements` |
 | Nhân viên bấm "Đã đọc" | `announcement_read` | `AnnouncementController.markRead` | `AnnouncementService.markRead` |
+| Bot trả lời khách đang chờ | (tự động sau `customer_join`, `msg` của khách) | — | `BotService.replyIfWaiting` → `FaqMatcher.best` → `ChatService.addBotMessage` |
+| Quản lý soạn câu hỏi cho bot | `faq_save`, `faq_remove` | `SettingController.saveFaq` / `removeFaq` | `FaqService.save` / `remove` → `NotifyService.allFaqs` |
 | Quản lý tiếp quản cuộc chat | `chat_take_over` | `ManagerController.takeOver` | `ManagerService.takeOver` → `TransferService.toManager`; sau đó quản lý nhắn qua `msg` như nhân viên |
 | Tra cứu chat đã kết thúc | `chat_search`, `chat_record` | `ReportController.search` / `openRecord` | `RecordService.search` / `open` |
 | Báo cáo | `report` | `ReportController.report` | `ReportService.create`: đi một vòng qua mọi phiên, cộng dồn vào dòng của ngày, phòng, nhân viên |

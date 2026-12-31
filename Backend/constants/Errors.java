@@ -99,6 +99,10 @@ public final class Errors {
     public static final String TEMPLATE_INVALID = "Vui lòng nhập tên câu mẫu (≤40 ký tự) và nội dung (≤500 ký tự)";
     public static final String TEMPLATE_NOT_FOUND = "Câu mẫu này không còn";
     public static final String TOO_MANY_TEMPLATES = "Đã đủ 50 câu mẫu, hãy xóa bớt";
+    public static final String FAQ_KEYWORDS_INVALID = "Vui lòng nhập từ khóa, cách nhau bằng dấu phẩy (≤200 ký tự)";
+    public static final String FAQ_ANSWER_INVALID = "Vui lòng nhập câu trả lời (≤1000 ký tự)";
+    public static final String FAQ_NOT_FOUND = "Câu hỏi này không còn";
+    public static final String TOO_MANY_FAQS = "Đã đủ 50 câu hỏi thường gặp, hãy xóa bớt";
     public static final String CUSTOMER_INVALID = "Không tìm thấy tài khoản khách này";
     public static final String BLOCK_REASON_INVALID = "Vui lòng nhập lý do chặn (≤200 ký tự)";
     public static final String CUSTOMER_BLOCKED = "Tài khoản của bạn đã bị chặn. Hãy liên hệ với chúng tôi qua cách khác.";

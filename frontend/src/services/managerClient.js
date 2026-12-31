@@ -11,6 +11,7 @@ export function makeManagerClient({ dispatch, command, notify }) {
       blocked_customers: ({ items }) => dispatch(actions.blockedLoaded(items)),
       hours: ({ hours }) => dispatch(actions.hoursLoaded(hours)),
       sent_announcements: ({ items }) => dispatch(actions.sentAnnouncementsLoaded(items)),
+      faqs: ({ items }) => dispatch(actions.faqsLoaded(items)),
       /** Một cuộc chat để khách chờ trả lời quá lâu. Danh sách cuộc chat tự tô đỏ theo tin active_chats. */
       reply_overdue: ({ customerName, agentName, minutes }) => notify(`${customerName} đã chờ ${agentName} trả lời ${minutes} phút.`),
       saved({ kind, message }) {
@@ -34,6 +35,9 @@ export function makeManagerClient({ dispatch, command, notify }) {
       /** Không có id là thêm câu mới. */
       saveTemplate: (template) => command({ type: 'template_save', ...template }),
       removeTemplate: (id) => command({ type: 'template_remove', id }),
+      /** Không có id là thêm câu mới. keywords = các cụm từ khóa cách nhau bằng dấu phẩy. */
+      saveFaq: (faq) => command({ type: 'faq_save', ...faq }),
+      removeFaq: (id) => command({ type: 'faq_remove', id }),
       blockCustomer: (username, reason) => command({ type: 'customer_block', username, reason }),
       unblockCustomer: (username) => command({ type: 'customer_unblock', username }),
       loadBlocked: () => command({ type: 'blocked_customers' }),

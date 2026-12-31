@@ -250,6 +250,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `audit` | Quản lý | — | Xem 200 dòng nhật ký gần nhất. Không có lệnh sửa hay xóa nhật ký |
 | `department_create`, `department_rename`, `department_hide` | Quản lý | `name`; `id`, `name`; `id`, `hidden` | Thêm, đổi tên, ẩn phòng ban. Phòng ẩn không nhận khách mới, cuộc đang mở vẫn chạy; phải còn ít nhất một phòng hiện |
 | `hours_save` | Quản lý | `enabled`, `days` ("1,2,3", 1 = thứ Hai), `open`, `close` ("08:00") | Đặt giờ làm việc |
+| `faq_save`, `faq_remove` | Quản lý | `id` (trống = thêm mới), `keywords` (cụm từ khóa cách nhau bằng dấu phẩy, ≤200), `answer` (≤1000); `id` | Lưu, xóa câu hỏi thường gặp cho bot |
 | `template_save`, `template_remove` | Quản lý | `id` (trống = thêm mới), `title`, `text`; `id` | Lưu, xóa câu trả lời mẫu |
 | `customer_block`, `customer_unblock` | Quản lý | `username`, `reason`; `username` | Chặn khách spam (đóng mọi cuộc chat, đăng xuất ngay), bỏ chặn |
 | `blocked_customers` | Quản lý | — | Danh sách khách đang bị chặn |
@@ -311,6 +312,7 @@ Kết nối: `ws://<host>:<cổng>/ws`. Mỗi frame text là một đối tượ
 | `sent_announcements` | Quản lý | `items[]` {id, fromName, targetLabel, text, ts, total, readNames, unreadNames} | Thông báo đã gửi, ai đã đọc, ai chưa |
 | `reply_reminder` | Nhân viên phụ trách | `sessionId`, `customerName`, `minutes` | Khách nhắn mà chưa được trả lời quá `Config.replyRemindMs` (mặc định 3 phút) |
 | `reply_overdue` | Quản lý | `sessionId`, `customerName`, `agentName`, `minutes` | Quá `Config.replyEscalateMs` (mặc định 10 phút) vẫn chưa trả lời; dòng trong `active_chats` có `overdue: true` |
+| `faqs` | Quản lý | `items[]` {id, keywords, answer} | Câu hỏi thường gặp của bot (lúc đăng nhập và sau khi sửa) |
 | `pong` | Người gửi | — | Trả lời `ping` |
 
 ### Profile và ảnh đại diện
@@ -326,6 +328,13 @@ Bấm vào ảnh đại diện của mình (thanh dọc bên trái ở màn nhâ
 
 Đổi mật khẩu thì server cấp token mới cho trang đang mở; máy khác còn giữ token cũ sẽ phải đăng nhập lại.
 Đổi tên thì các cuộc chat đang mở hiện tên mới ngay; tin nhắn cũ vẫn giữ tên lúc gửi.
+
+### Bot trả lời câu hỏi thường gặp
+
+Khách đang chờ (chưa có nhân viên nhận) mà nhắn có một cụm từ khóa quản lý đã soạn thì "Trợ lý tự động" trả lời ngay
+(`message` có `from: bot`). Cách khớp (`services/FaqMatcher`): bỏ dấu, viết thường, chỉ giữ chữ và số, rồi xem tin có chứa trọn
+một cụm từ khóa không; nhiều câu cùng khớp thì lấy câu có cụm dài nhất (cụ thể hơn). Mỗi câu chỉ trả lời một lần trong một phiên;
+nhân viên đã nhận khách thì bot im; lúc khách vào mà có nhân viên rảnh nhận ngay thì bot không chen vào. Không cần Internet.
 
 ### Không mất, không trùng tin khi kết nối lại
 
@@ -443,6 +452,7 @@ Vai trò lấy từ tài khoản ở server, trình duyệt tự khai gì cũng 
 | Nhắn riêng cho nhân viên (tin nội bộ) | Không, cũng không thấy | Thấy, ở cuộc mình phụ trách | Có, ở cuộc đang diễn ra |
 | Tiếp quản cuộc chat | Không | Không | Có |
 | Gửi thông báo cho nhân viên | Không | Nhận, bấm "Đã đọc" | Gửi, xem ai đã đọc |
+| Câu hỏi thường gặp cho bot | Được bot trả lời lúc đang chờ | Không | Soạn |
 | Thả cảm xúc, trả lời, ghim | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |
 | Thu hồi tin | Tin của mình | Tin của mình, từ lúc nhận khách | Không |
 | Gửi ảnh, video | Cuộc của mình (chưa kết thúc) | Khách mình đang phụ trách | Không |

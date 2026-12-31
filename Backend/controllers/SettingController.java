@@ -8,6 +8,7 @@ import express.Response;
 import services.BlockService;
 import services.DepartmentService;
 import services.HoursService;
+import services.FaqService;
 import services.TemplateService;
 import services.ViewService;
 
@@ -61,6 +62,21 @@ public final class SettingController {
         String text = Input.paragraph(req, "text", Limits.TEMPLATE_TEXT, Errors.TEMPLATE_INVALID);
         TemplateService.save(req.user, id, title, text);
         res.send("saved", "kind", "template", "message", "Đã lưu câu mẫu.");
+    }
+
+    /** Không có id là thêm câu mới. keywords = các cụm từ khóa cách nhau bằng dấu phẩy. */
+    public static void saveFaq(Request req, Response res) {
+        String id = Input.id(req, "id");
+        String keywords = Input.line(req, "keywords", Limits.FAQ_KEYWORDS, Errors.FAQ_KEYWORDS_INVALID);
+        String answer = Input.paragraph(req, "answer", Limits.FAQ_ANSWER, Errors.FAQ_ANSWER_INVALID);
+        FaqService.save(req.user, id, keywords, answer);
+        res.send("saved", "kind", "faq", "message", "Đã lưu câu hỏi thường gặp.");
+    }
+
+    public static void removeFaq(Request req, Response res) {
+        String id = Input.id(req, "id");
+        FaqService.remove(req.user, id);
+        res.send("saved", "kind", "faq", "message", "Đã xóa câu hỏi thường gặp.");
     }
 
     public static void removeTemplate(Request req, Response res) {

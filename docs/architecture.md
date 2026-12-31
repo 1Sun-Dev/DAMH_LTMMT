@@ -94,6 +94,9 @@ Backend/
 │   ├── ProfileService.java       Profile của cả 3 vai trò: tên, số điện thoại, email, mật khẩu, ảnh
 │   ├── AnnouncementService.java  Gửi thông báo, ai đã đọc
 │   ├── ReminderService.java      Nhắc nhân viên bỏ quên khách, báo quản lý khi quá lâu
+│   ├── BotService.java           Trợ lý tự động trả lời khách đang chờ
+│   ├── FaqMatcher.java           So tin của khách với từ khóa (bỏ dấu, khớp trọn cụm)
+│   ├── FaqService.java           Quản lý soạn câu hỏi thường gặp
 │   ├── MediaRules.java           Loại file nào, nặng tối đa bao nhiêu, nội dung thật có đúng loại không
 │   ├── SeenService.java          Đã xem tới tin nào
 │   ├── TransferService.java      Chuyển khách sang người khác, phòng khác
@@ -123,6 +126,7 @@ Backend/
 │   ├── RatingModel.java          Đánh giá           → bảng ratings
 │   ├── MediaModel.java           Ảnh, video, ảnh đại diện → bảng media + thư mục data/uploads/
 │   ├── AnnouncementModel.java    Thông báo cho nhân viên → bảng announcements
+│   ├── FaqModel.java             Câu hỏi thường gặp cho bot → bảng faqs
 │   ├── AuditModel.java           Nhật ký thao tác   → bảng audit (chỉ thêm và đọc)
 │   ├── TemplateModel.java        Câu mẫu            → bảng templates
 │   ├── SettingModel.java         Giờ làm việc       → bảng settings
@@ -139,6 +143,7 @@ Backend/
 │   ├── Note.java                 Lời nhắn: tên, cách liên hệ, nội dung
 │   ├── MediaFile.java            Một ảnh/video: thuộc phiên nào, loại gì, nặng bao nhiêu
 │   ├── Announcement.java         Một thông báo: ai gửi, gửi cho ai, ai đã đọc
+│   ├── Faq.java                  Một câu hỏi thường gặp: từ khóa, câu trả lời
 │   ├── User.java                 Người đang kết nối là ai (như req.user)
 │   ├── Role.java                 3 vai trò: khách, nhân viên, quản lý
 │   ├── SessionStatus.java        Đang chờ, đang chat, đã xong

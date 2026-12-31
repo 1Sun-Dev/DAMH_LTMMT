@@ -34,3 +34,8 @@ test('quản lý: danh sách thông báo đã gửi kèm ai đã đọc', () => 
   const state = reducer(initialState, actions.sentAnnouncementsLoaded([item]));
   assert.equal(state.sentAnnouncements[0].readNames[0], 'An');
 });
+
+test('quản lý: danh sách câu hỏi thường gặp của bot', () => {
+  const state = reducer(initialState, actions.faqsLoaded([{ id: 'f', keywords: 'phí ship', answer: 'Miễn phí' }]));
+  assert.equal(state.faqs[0].keywords, 'phí ship');
+});

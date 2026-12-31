@@ -12,5 +12,6 @@ export function getSessionPreview(session) {
   if (!last) return session.issue;
   const text = describeMessage(last);
   if (last.internal) return `Quản lý nhắn riêng: ${text}`;
+  if (last.from === 'bot') return `Bot: ${text}`;
   return last.from === 'agent' ? `Bạn: ${text}` : text;
 }

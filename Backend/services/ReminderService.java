@@ -62,7 +62,8 @@ public final class ReminderService {
         for (int index = messages.size() - 1; index >= 0; index--) {
             Map<String, Object> message = messages.get(index);
             String from = Json.str(message, "from");
-            boolean skip = "system".equals(from) || Json.bool(message, "recalled");
+            // Câu của bot không phải câu trả lời của nhân viên, nên bỏ qua như dòng hệ thống
+            boolean skip = "system".equals(from) || "bot".equals(from) || Json.bool(message, "recalled");
             if (skip) {
                 continue;
             }

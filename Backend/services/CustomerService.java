@@ -33,6 +33,8 @@ public final class CustomerService {
         ChatService.addSystemMessage(session, "Bạn đã vào hàng đợi.");
         ChatService.addIssueMessage(session);
         QueueService.assignWaiting();
+        // Hỏi bot sau khi đã thử giao khách: có nhân viên rảnh nhận ngay thì bot không chen vào
+        BotService.replyIfWaiting(session, issue);
     }
 
     /** Khách bấm Thoát. */

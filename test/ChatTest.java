@@ -1638,7 +1638,7 @@ public final class ChatTest {
 
             Path db = dir.resolve("db.json");
             Map<String, Object> tables = Json.parseObject(fileText(db));
-            check(tables.keySet().equals(new HashSet<>(Arrays.asList("departments", "agents", "customers", "sessions", "notes", "ratings", "media", "audit", "templates", "settings", "announcements"))), "thiếu bảng: " + tables.keySet());
+            check(tables.keySet().equals(new HashSet<>(Arrays.asList("departments", "agents", "customers", "sessions", "notes", "ratings", "media", "audit", "templates", "settings", "announcements", "faqs"))), "thiếu bảng: " + tables.keySet());
             check(list(tables.get("sessions")).size() == 1 && list(tables.get("departments")).size() == 5, "tắt server phải ghi đủ dữ liệu");
 
             String broken = "{\"agents\": [";
@@ -1672,6 +1672,8 @@ public final class ChatTest {
             for (String type : new String[]{"profile_update", "password_change", "avatar_remove"}) allowed.put(type, "KNQ");
             allowed.put("announce", "Q");
             allowed.put("announcement_read", "N");
+            allowed.put("faq_save", "Q");
+            allowed.put("faq_remove", "Q");
             check(allowed.keySet().equals(routes.Routes.create().types()), "bảng quyền thiếu hoặc thừa lệnh: " + routes.Routes.create().types());
 
             Map<String, Client> people = new LinkedHashMap<>();
@@ -2682,6 +2684,67 @@ public final class ChatTest {
                 Config.replyRemindMs = normalRemind;
                 Config.replyEscalateMs = normalEscalate;
             }
+        });
+
+        test("47. Bot hỏi đáp: khách đang chờ hỏi câu thường gặp thì bot trả lời, mỗi câu một lần; có nhân viên thì bot im", () -> {
+            Path dir = Files.createTempDirectory("chattest-bot");
+            ChatApp server = new ChatApp(0, dir, Paths.get("web-dist"));
+            server.start();
+            port = server.getPort();
+            Client ql = Client.connect("Quản lý");
+            loginToken(ql, "ql1", "matkhauql1");
+            check(Json.stringify(ql.await("faqs", m -> true, 3000)).contains("mật khẩu"), "lần đầu chạy phải có câu hỏi mẫu");
+
+            // Không ai trực: vấn đề ban đầu đã khớp từ khóa -> bot trả lời ngay
+            Client lan = Client.connect("Lan");
+            register(lan, "Lan");
+            lan.send("type", "customer_join", "issue", "Làm sao ĐỔI MẬT KHẨU vậy?", "department", "tu-van");
+            String sessionId = (String) map(lan.await("joined").get("session")).get("id");
+            Map<String, Object> bot = msgOf(lan.await("message", m -> "bot".equals(msgOf(m).get("from")), 3000));
+            check("Trợ lý tự động".equals(bot.get("name")) && String.valueOf(bot.get("text")).contains("Đổi mật khẩu"), "bot phải trả lời câu mật khẩu: " + bot);
+
+            // Hỏi lại câu đó: không lặp; câu không liên quan: im; câu khác có từ khóa: trả lời; cụ thể hơn thắng
+            lan.send("type", "msg", "sessionId", sessionId, "text", "quên mật khẩu thì sao", "cid", "b1");
+            lan.send("type", "msg", "sessionId", sessionId, "text", "hôm nay trời đẹp nhỉ", "cid", "b2");
+            lan.expectNone("message", m -> "bot".equals(msgOf(m).get("from")), 800);
+            lan.send("type", "msg", "sessionId", sessionId, "text", "Phí ship về Đà Nẵng bao nhiêu?", "cid", "b3");
+            Map<String, Object> ship = msgOf(lan.await("message", m -> "bot".equals(msgOf(m).get("from")), 3000));
+            check(String.valueOf(ship.get("text")).contains("miễn phí giao hàng"), "phải trả lời câu phí ship: " + ship);
+
+            // Quản lý thêm câu mới -> dùng được ngay; sửa, xóa; nhập thiếu bị chặn
+            ql.send("type", "faq_save", "keywords", "bảo hành, bảo hành bao lâu", "answer", "Sản phẩm bảo hành 12 tháng.");
+            ql.await("saved", m -> "faq".equals(m.get("kind")), 3000);
+            lan.send("type", "msg", "sessionId", sessionId, "text", "Bảo hành bao lâu ạ", "cid", "b4");
+            check(String.valueOf(msgOf(lan.await("message", m -> "bot".equals(msgOf(m).get("from")), 3000)).get("text")).contains("12 tháng"), "câu quản lý vừa thêm phải dùng được");
+            ql.send("type", "faq_save", "keywords", "", "answer", "x");
+            check(constants.Errors.FAQ_KEYWORDS_INVALID.equals(ql.await("error").get("message")), "thiếu từ khóa phải bị chặn");
+            ql.send("type", "faq_remove", "id", "khong-co");
+            check(constants.Errors.FAQ_NOT_FOUND.equals(ql.await("error").get("message")), "xóa câu không có phải báo lỗi");
+
+            // Có nhân viên nhận khách rồi thì bot im
+            Client an = Client.connect("An");
+            loginToken(an, "nv1", "matkhau1");
+            an.await("session_start", m -> sessionId.equals(map(m.get("session")).get("id")), 3000);
+            lan.send("type", "msg", "sessionId", sessionId, "text", "đơn hàng của tôi đâu", "cid", "b5");
+            an.await("message", m -> "đơn hàng của tôi đâu".equals(msgOf(m).get("text")), 3000);
+            lan.expectNone("message", m -> "bot".equals(msgOf(m).get("from")), 800);
+
+            // Khách mới, có nhân viên rảnh ngay lúc vào: bot không chen vào
+            Client minh = Client.connect("Minh");
+            register(minh, "Minh");
+            minh.send("type", "customer_join", "issue", "kiểm tra đơn hàng giúp", "department", "tu-van");
+            minh.await("joined");
+            minh.expectNone("message", m -> "bot".equals(msgOf(m).get("from")), 800);
+            server.stop();
+
+            // Bật lại: câu hỏi quản lý thêm còn nguyên
+            ChatApp again = new ChatApp(0, dir, Paths.get("web-dist"));
+            again.start();
+            port = again.getPort();
+            Client qlBack = Client.connect("Quản lý sau khi bật lại");
+            loginToken(qlBack, "ql1", "matkhauql1");
+            check(Json.stringify(qlBack.await("faqs", m -> true, 3000)).contains("12 tháng"), "câu hỏi thường gặp phải được lưu");
+            again.stop();
         });
 
         srv14.stop();

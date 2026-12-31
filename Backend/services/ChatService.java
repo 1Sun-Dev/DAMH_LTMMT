@@ -32,6 +32,9 @@ public final class ChatService {
             replyTo = 0;
         }
         addFromUser(user, session, text, cid, null, replyTo);
+        if (user.role == Role.CUSTOMER) {
+            BotService.replyIfWaiting(session, text); // đang chờ mà hỏi câu thường gặp thì bot trả lời ngay
+        }
     }
 
     /**
@@ -94,6 +97,14 @@ public final class ChatService {
         }
         SessionModel.save();
         NotifyService.internalMessage(session, message);
+    }
+
+    /** Câu trả lời tự động của bot. Ghi lại mã câu hỏi (faq) để mỗi câu chỉ trả lời một lần trong một phiên. */
+    public static void addBotMessage(Session session, String text, String faqId) {
+        addMessage(session, "bot", BotService.NAME, text, null, null, 0);
+        Map<String, Object> message = session.messages.get(session.messages.size() - 1);
+        message.put("faq", faqId);
+        SessionModel.save();
     }
 
     public static void addSystemMessage(Session session, String text) {
